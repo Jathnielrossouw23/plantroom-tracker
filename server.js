@@ -1,0 +1,52 @@
+'use strict';
+const express=require('express'),path=require('path'),{Pool}=require('pg');
+const KEY=process.env.ACCESS_KEY||'',ADMIN=process.env.ADMIN_KEY||'';
+const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL&&!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)?{rejectUnauthorized:false}:false});
+const app=express();
+app.use(express.json({limit:'1mb'}));
+const ok=(req)=>!KEY||req.get('x-key')===KEY||req.query.k===KEY;
+const guard=(req,res,next)=>ok(req)?next():res.status(401).json({error:'key required'});
+const clients=new Set();
+const ping=col=>{for(const r of clients)r.write('data: '+JSON.stringify({col})+'\n\n')};
+setInterval(()=>{for(const r of clients)r.write(': keep\n\n')},25000);
+
+app.get('/healthz',(q,r)=>r.send('ok'));
+app.get('/go/:id',(req,res)=>res.redirect('/'+(req.query.k?'?k='+encodeURIComponent(req.query.k):'')+'#go-'+encodeURIComponent(req.params.id)));
+app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));   // page + map (no model, no data)
+
+// model (kept out of git; uploaded once with the admin key)
+app.get('/warehouse.b64.txt',guard,async(req,res)=>{
+  const r=await pool.query("select data from docs where col='_assets' and id='model'");
+  if(!r.rows.length)return res.status(404).send('model not uploaded');
+  res.type('text/plain').send(r.rows[0].data.b64);
+});
+app.put('/admin/model',express.text({limit:'20mb',type:'*/*'}),async(req,res)=>{
+  if(!ADMIN||req.get('x-admin')!==ADMIN)return res.status(401).send('admin key required');
+  await pool.query("insert into docs(col,id,data) values('_assets','model',$1) on conflict(col,id) do update set data=$1",[{b64:req.body}]);
+  res.send('stored '+req.body.length+' bytes');
+});
+
+// generic document store
+app.get('/api/stream',guard,(req,res)=>{res.set({'Content-Type':'text/event-stream','Cache-Control':'no-cache',Connection:'keep-alive'});res.flushHeaders();res.write('retry: 2000\n\n');clients.add(res);req.on('close',()=>clients.delete(res))});
+app.get('/api/col/:col',guard,async(req,res)=>{
+  const r=await pool.query('select id,data from docs where col=$1',[req.params.col]);
+  res.json(r.rows.map(x=>Object.assign({_id:x.id},x.data)));
+});
+app.put('/api/col/:col/:id',guard,async(req,res)=>{
+  await pool.query('insert into docs(col,id,data) values($1,$2,$3) on conflict(col,id) do update set data=$3',[req.params.col,req.params.id,req.body]);
+  ping(req.params.col);res.json({ok:true});
+});
+app.post('/api/col/:col',guard,async(req,res)=>{
+  const id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  await pool.query('insert into docs(col,id,data) values($1,$2,$3)',[req.params.col,id,req.body]);
+  ping(req.params.col);res.json({id});
+});
+app.delete('/api/col/:col/:id',guard,async(req,res)=>{
+  await pool.query('delete from docs where col=$1 and id=$2',[req.params.col,req.params.id]);
+  ping(req.params.col);res.json({ok:true});
+});
+app.use((e,q,r,n)=>{console.error(e);r.status(500).json({error:'server error'})});
+(async()=>{
+  await pool.query('create table if not exists docs(col text not null,id text not null,data jsonb not null,primary key(col,id))');
+  app.listen(process.env.PORT||3000,()=>console.log('listening'));
+})();

@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: plantroom-tracker
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start

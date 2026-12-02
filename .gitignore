@@ -1,0 +1,4 @@
+node_modules
+*.b64.txt
+*.glb
+.env

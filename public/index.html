@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>7 Enterprise Way – Plantroom Tracker</title>
+<style>
+
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2430;--mute:#667085;--line:#e3e6ea;--ns:#8b95a1;--wh:#d97706;--dl:#16a34a;--acc:#1d4ed8}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;font-weight:650}
+header .sub{color:var(--mute);font-size:12px}
+.sync{margin-left:auto;font-size:12px;padding:3px 9px;border-radius:99px;background:#eef0f3;color:var(--mute)}
+.sync.live{background:#dcfce7;color:#166534}
+.sync.warn{background:#fef3c7;color:#92400e}
+main{flex:1;min-height:0;display:flex}
+#stage{position:relative;flex:1;min-width:0;background:#dfe6ee}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);background:#dfe6ee;z-index:2}
+.tools{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:3}
+.tools button{border:1px solid var(--line);background:rgba(255,255,255,.92);border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer}
+.tools button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;background:rgba(255,255,255,.92);border:1px solid var(--line);padding:6px 10px;border-radius:8px;font-size:12px;z-index:3}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+aside{width:380px;max-width:42vw;overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+section h2{margin:0 0 8px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);font-weight:650}
+label{display:block;font-size:12px;color:var(--mute);margin:8px 0 3px}
+input,select,button{font:inherit}
+input[type=text],select{width:100%;padding:8px 9px;border:1px solid #cfd4db;border-radius:8px;background:#fff;color:var(--ink)}
+.row{display:flex;gap:8px;align-items:flex-end}
+.row>*{flex:1;min-width:0}
+.btn{border:1px solid #cfd4db;background:#fff;border-radius:8px;padding:8px 11px;cursor:pointer;color:var(--ink)}
+.btn:hover{background:#f3f5f7}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.sm{padding:5px 9px;font-size:12px}
+.btn.danger{color:#b42318;border-color:#f1b5ae}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:4px 10px;cursor:pointer;font-size:12px}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.list{max-height:240px;overflow:auto;margin:0 -4px}
+.item{display:flex;align-items:center;gap:8px;padding:7px 6px;border-radius:8px;cursor:pointer}
+.item:hover,.item.sel{background:#eef2ff}
+.item .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .id{font-weight:650}
+.item .loc{color:var(--mute);font-size:12px}
+.badge{font-size:11px;border-radius:99px;padding:2px 8px;color:#fff;white-space:nowrap}
+.b-not_started{background:var(--ns)}.b-in_warehouse{background:var(--wh)}.b-delivered{background:var(--dl)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.seg .btn{padding:9px 4px;font-size:13px}
+.seg .btn.on{outline:2px solid var(--ink)}
+.muted{color:var(--mute);font-size:12px}
+.log{max-height:200px;overflow:auto;font-size:12px}
+.log div{padding:5px 0;border-bottom:1px solid #f0f1f3}
+.log b{font-weight:650}
+.msg{margin-top:8px;font-size:12px;padding:7px 9px;border-radius:8px;background:#eef2ff;color:#1e3a8a}
+.msg.err{background:#fee4e2;color:#912018}
+.msg.ok{background:#dcfce7;color:#166534}
+#qr svg{width:112px;height:112px;display:block}
+.qrrow{display:flex;gap:12px;align-items:center;margin-top:10px}
+.hide{display:none!important}
+@media (max-width:820px){
+  main{flex-direction:column}
+  #stage{flex:none;height:46vh}
+  aside{width:auto;max-width:none;border-left:0;border-top:1px solid var(--line);flex:1}
+}
+
+.tools .sep{width:8px}
+.map{position:absolute;inset:0;background:#cfe3f2;display:none;z-index:2;touch-action:none}
+.map.on{display:block}
+.map svg{width:100%;height:100%;display:block;cursor:grab}
+.map svg:active{cursor:grabbing}
+.mapctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:4}
+.mapctl button{width:34px;height:34px;border:1px solid var(--line);background:rgba(255,255,255,.95);border-radius:8px;font-size:18px;cursor:pointer}
+.pop{position:absolute;left:10px;bottom:10px;max-width:330px;max-height:55%;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;z-index:5;box-shadow:0 4px 18px rgba(0,0,0,.15)}
+.pop h3{margin:0 0 6px;font-size:14px}
+.pop .it{padding:4px 0;border-top:1px solid #f0f1f3;font-size:13px;cursor:pointer}
+.banner{position:absolute;left:50%;transform:translateX(-50%);top:54px;background:#1c2430;color:#fff;padding:7px 12px;border-radius:99px;z-index:6;font-size:13px}
+.sitef{border:1px dashed #cfd4db;border-radius:10px;padding:8px;margin-top:8px;background:#fafbfc}
+.sitef label{margin:6px 0 3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.b-started{background:var(--wh)}.b-shipped{background:#2563eb}.b-complete{background:var(--dl)}
+.seg4{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px}
+.seg4 .btn{padding:8px 4px;font-size:13px}
+.seg4 .btn.on{outline:2px solid var(--ink)}
+.warn{background:#fef3c7;color:#92400e}
+
+.toast{top:96px;font-weight:600;font-size:15px;padding:10px 16px}
+.seg4{grid-template-columns:repeat(3,1fr)}
+.b-built{background:#0d9488}.b-on_site{background:#7c3aed}
+
+</style>
+</head>
+<body>
+<header>
+  <div><h1>7 Enterprise Way – Plantroom Tracker</h1><div class="sub">Not started → Started → Built (in warehouse) → Shipped (truck) → On site → In place</div></div>
+  <span id="sync" class="sync">Starting…</span>
+</header>
+<main>
+  <div id="stage">
+    <div id="loading">Loading warehouse model…</div>
+    <canvas id="c"></canvas>
+    <div class="tools">
+      <button id="t3d" aria-pressed="true">Warehouse 3D</button>
+      <button id="tMap" aria-pressed="false">Site map</button>
+      <span class="sep"></span>
+      <span id="viewTools" style="display:flex;gap:6px;flex-wrap:wrap">
+        <button id="tRoof" aria-pressed="true">Roof</button>
+        <button id="tWalls" aria-pressed="true">Walls</button>
+        <button id="tLabels" aria-pressed="true">Labels</button>
+        <button id="tZone" aria-pressed="true">Build area</button>
+        <button id="tReset">Reset view</button>
+        <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
+      </span>
+    </div>
+    <div class="legend" id="legend3d">
+      <span><i class="dot" style="background:var(--ns)"></i>Not started (plan)</span>
+      <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
+      <span><i class="dot" style="background:#2563eb"></i>Shipped (truck)</span>
+      <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
+      <span class="muted">On site / in place: site map only</span>
+    </div>
+    <div id="banner" class="banner hide"></div>
+    <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
+<div id="toast" class="banner toast hide"></div>
+    <div class="map" id="map">
+      <svg id="svg"></svg>
+      <div class="mapctl"><button id="mZin" title="Zoom in">+</button><button id="mZout" title="Zoom out">−</button><button id="mFit" title="Fit" style="font-size:12px">Fit</button></div>
+      <div class="legend" id="legendMap">
+        <span><i class="dot" style="background:#2563eb"></i>Shipped to</span>
+        <span><i class="dot" style="background:var(--dl)"></i>Completed at</span>
+      </div>
+      <div id="pop" class="pop hide"></div>
+    </div>
+  </div>
+  <aside>
+    <section>
+      <h2>Scan</h2>
+      <label for="mode">When a code is scanned</label>
+      <select id="mode">
+        <option value="auto">Move to its next stage (recommended)</option>
+        <option value="open">Just open the plantroom</option>
+        <option value="start">Start (lock in its planned place)</option>
+        <option value="build">Built (finished in warehouse)</option>
+        <option value="ship">Ship (put on a truck)</option>
+        <option value="arrive">Arrived on site</option>
+        <option value="complete">In place (complete)</option>
+      </select>
+      <div id="scanSiteWrap"></div>
+      <div class="muted" style="margin-top:6px">Handheld scanner: click anywhere on this page, then scan. Phone: use the camera button.</div>
+      <label for="scanId">Plantroom ID or scanned code</label>
+      <div class="row">
+        <input type="text" id="scanId" placeholder="PR-001" autocapitalize="characters" autocomplete="off">
+        <button class="btn primary" id="scanGo" style="flex:none">Go</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="btn" style="margin:0;text-align:center;flex:1">📷 Scan with phone camera
+          <input type="file" id="scanPhoto" accept="image/*" capture="environment" class="hide">
+        </label>
+      </div>
+      <div id="scanMsg" class="msg hide"></div>
+      <label for="who">Your name (saved in the log)</label>
+      <input type="text" id="who" placeholder="Name" autocomplete="name">
+    </section>
+
+    <section id="detail" class="hide">
+      <h2>Selected</h2>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <strong id="dId" style="font-size:16px"></strong><span id="dBadge" class="badge"></span>
+      </div>
+      <div id="dName" class="muted"></div>
+      <div id="dLoc" class="muted"></div>
+      <div class="qrrow">
+        <div><div id="qr" aria-label="QR label"></div><svg id="bar" style="max-width:150px;margin-top:6px"></svg><div class="muted" style="font-size:11px">Barcode: handheld scanners only</div></div>
+        <div class="muted">Scan this QR (not the barcode) with any phone camera: it opens this site and moves the plantroom to its next stage straight away; every open dashboard updates instantly.<br>Barcode text: <b id="dCode"></b></div>
+      </div>
+<input type="hidden" id="appUrl">
+            <div class="muted" id="dHistT" style="margin-top:12px;font-weight:600">Scan history</div>
+      <div id="dHist"></div>
+      <details id="dEdit" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Edit manually</summary>
+      <div class="seg4">
+        <button class="btn" data-set="not_started">Not started</button>
+        <button class="btn" data-set="started">Started</button>
+        <button class="btn" data-set="built">Built</button>
+        <button class="btn" data-set="shipped">Shipped</button>
+        <button class="btn" data-set="on_site">On site</button>
+        <button class="btn" data-set="complete">In place</button>
+      </div>
+      <div id="dStartWrap" class="hide">
+        <div class="muted" style="margin-top:8px">Starting locks it where it is planned now. To choose the spot yourself, place it on the floor.</div>
+        <button class="btn sm" id="placeBtn" style="margin-top:6px">Place on floor…</button>
+      </div>
+      <div id="dSiteWrap" class="hide"></div>
+      <button class="btn primary" id="apply" style="margin-top:10px;width:100%">Apply</button>
+      <div class="two" style="margin-top:10px">
+        <div><label for="dLen">Length (m)</label><input type="text" id="dLen"></div>
+        <div><label for="dWid">Width (m)</label><input type="text" id="dWid"></div>
+      </div>
+      <button class="btn sm" id="saveSize" style="margin-top:6px">Save size</button>
+      <div style="margin-top:10px"><button class="btn sm danger" id="del">Remove plantroom</button></div>
+      </details>
+
+    </section>
+
+    <section>
+      <h2>Plantrooms <span id="total" class="muted"></span></h2>
+      <div id="fitWarn" class="msg warn hide"></div>
+      <div class="chips" id="chips"></div>
+      <div class="list" id="list"></div>
+      <div id="seedWrap" class="hide" style="margin-top:8px">
+        <div class="muted">No plantrooms yet.</div>
+        <button class="btn sm" id="seed" style="margin-top:6px">Load 12 sample plantrooms</button>
+      </div>
+      <details style="margin-top:10px">
+        <summary class="muted" style="cursor:pointer">Add a plantroom</summary>
+        <label for="nId">ID</label><input type="text" id="nId" placeholder="PR-013" autocapitalize="characters">
+        <label for="nName">Name</label><input type="text" id="nName" placeholder="Plantroom 13">
+        <label for="nJob">Job / project</label><input type="text" id="nJob" placeholder="J-2213">
+        <div class="two"><div><label for="nLen">Length (m)</label><input type="text" id="nLen" value="6"></div>
+        <div><label for="nWid">Width (m)</label><input type="text" id="nWid" value="3"></div></div>
+        <button class="btn sm primary" id="add" style="margin-top:10px">Add as not started</button>
+        <div id="addMsg" class="msg hide"></div>
+      </details>
+    </section>
+
+    <section>
+      <h2>Movement log</h2>
+      <div class="log" id="log"><span class="muted">Nothing logged yet.</span></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+/* talks to this site's own server (shared live data) */
+(function(){
+  var q=new URLSearchParams(location.search),K='';
+  try{if(q.get('k')){localStorage.setItem('7ew-key',q.get('k'));q.delete('k');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash)}K=localStorage.getItem('7ew-key')||''}catch(e){K=q.get('k')||''}
+  window.APP_KEY=K;
+  var H={'content-type':'application/json','x-key':K};
+  var subs=[],es=null;
+  function api(p,o){o=o||{};o.headers=Object.assign({},H,o.headers||{});return fetch(p,o)}
+  function load(col){return api('/api/col/'+col).then(function(r){if(r.status===401)throw new Error('key');return r.json()})}
+  function snapOf(col,q,rows){
+    var docs=rows.map(function(d){var id=d._id,v=Object.assign({},d);delete v._id;return {id:id,exists:true,data:function(){return JSON.parse(JSON.stringify(v))},metadata:{fromCache:false}}});
+    if(q.ord)docs.sort(function(a,b){var x=a.data()[q.ord],y=b.data()[q.ord];return x<y?1:-1});
+    if(q.lim)docs=docs.slice(0,q.lim);
+    return {docs:docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}}
+  }
+  function stream(){if(es)return;es=new EventSource('/api/stream?k='+encodeURIComponent(K));es.onmessage=function(e){var c=JSON.parse(e.data).col;subs.forEach(function(s){if(s.col===c)s.pull()})};es.onerror=function(){subs.forEach(function(s){s.pull()})}}
+  function coll(col,q){q=q||{};return {
+    doc:function(id){return {id:id,
+      set:function(d){return api('/api/col/'+col+'/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify(d)})},
+      delete:function(){return api('/api/col/'+col+'/'+encodeURIComponent(id),{method:'DELETE'})},
+      onSnapshot:function(cb,err){var s={col:col,pull:function(){load(col).then(function(rows){var r=rows.filter(function(x){return x._id===id})[0];cb({exists:!!r,data:function(){if(!r)return null;var v=Object.assign({},r);delete v._id;return v}})}).catch(function(e){err&&err(e)})}};subs.push(s);stream();s.pull();return function(){}}}},
+    add:function(d){return api('/api/col/'+col,{method:'POST',body:JSON.stringify(d)}).then(function(r){return r.json()})},
+    orderBy:function(f){return coll(col,Object.assign({},q,{ord:f}))},limit:function(n){return coll(col,Object.assign({},q,{lim:n}))},
+    onSnapshot:function(cb,err){var s={col:col,pull:function(){load(col).then(function(rows){cb(snapOf(col,q,rows))}).catch(function(e){err&&err({code:String(e&&e.message)})})}};subs.push(s);stream();s.pull();return function(){}}}}
+  var db={collection:function(c){return coll(c)}};
+  window.claude={use:function(n){return Promise.resolve(n==='db'?db:null)}};
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const STATUS={
+  not_started:{label:'Not started',color:0x9aa3ad,opacity:0.45},
+  started:{label:'Started',color:0xf59e0b,opacity:1},
+  built:{label:'Built',color:0x0d9488,opacity:1},
+  shipped:{label:'Shipped',color:0x2563eb,opacity:1},
+  on_site:{label:'On site',color:0x7c3aed,opacity:1},
+  complete:{label:'In place',color:0x16a34a,opacity:1}
+};
+const inWh=u=>u.status==='started'||u.status==='built';
+const LEGACY={in_warehouse:'started',delivered:'complete'};
+const PREFIX='7EW:';
+const DEFAULT_APP_URL=location.origin;
+let appUrl=DEFAULT_APP_URL,pendingScan=null,pendingT=Date.now();
+try{const m=location.hash.match(/go-([A-Za-z0-9-]+)/);if(m)pendingScan=m[1]}catch(e){}
+const PLACES=[['London',51.5074,-0.1278],['Birmingham',52.4862,-1.8904],['Manchester',53.4808,-2.2426],['Leeds',53.8008,-1.5491],['Liverpool',53.4084,-2.9916],['Sheffield',53.3811,-1.4701],['Newcastle',54.9783,-1.6178],['Nottingham',52.9548,-1.1581],['Leicester',52.6369,-1.1398],['Coventry',52.4068,-1.5197],['Bristol',51.4545,-2.5879],['Cardiff',51.4816,-3.1791],['Swansea',51.6214,-3.9436],['Southampton',50.9097,-1.4044],['Plymouth',50.3755,-4.1427],['Exeter',50.7184,-3.5339],['Oxford',51.752,-1.2577],['Cambridge',52.2053,0.1218],['Reading',51.4543,-0.9781],['Milton Keynes',52.0406,-0.7594],['Peterborough',52.5695,-0.2405],['Norwich',52.6309,1.2974],['Hull',53.7457,-0.3367],['Stoke-on-Trent',53.0027,-2.1794],['Edinburgh',55.9533,-3.1883],['Glasgow',55.8642,-4.2518],['Aberdeen',57.1497,-2.0943],['Inverness',57.4778,-4.2247],['Belfast',54.5973,-5.9301],['Dublin',53.3498,-6.2603]];
+
+/* ---------- warehouse floor, taken from the model (metres, centred on the warehouse) ---------- */
+const FLOOR={x0:-47.9,x1:47.9,z0:-10.0,z1:9.5};
+const WALL_MARGIN=0.6, GAP=0.8, STEP=0.5;
+// fixed things on the floor that plantrooms can't sit on  [x0,x1,z0,z1,label]
+const OBST=[
+  [-41.5,-38.9,-2.4,9.4,'Pallet racks'],[-35.4,-33.7,-5.2,9.4,'Pallet racks'],
+  [-48,-42.5,0.3,9.6,'Partitioned rooms (west end)'],
+  [-34.2,48,-10.1,-8.4,'Blue walkway'],[44.3,48,-10.1,9.6,'East walkway / stairs'],
+];
+// in front of the roller doors: kept clear for planned units so plantrooms can get out
+const DOORS=[[-47.4,-42.7],[-29.9,-18.1],[6.1,11.9]];
+const KEEP_CLEAR=DOORS.map(d=>[d[0]-0.5,d[1]+0.5,-10.1,-5.5,'Door apron']);
+const UNIT_H=2.8;
+
+/* ---------- state + storage ---------- */
+let units=new Map(), events=[], db=null, selected=null, filter='all';
+let who='';try{who=localStorage.getItem('7ew-who')||''}catch(e){}
+$('who').value=who;
+$('who').addEventListener('change',()=>{who=$('who').value.trim();try{localStorage.setItem('7ew-who',who)}catch(e){}});
+const nowIso=()=>new Date().toISOString();
+const cleanId=s=>String(s||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:NaN};
+function setSync(text,cls){const e=$('sync');e.textContent=text;e.className='sync '+(cls||'')}
+setSync('Local only (not shared)','warn');
+function norm(u){
+  const o=Object.assign({},u);
+  if(LEGACY[o.status])o.status=LEGACY[o.status];
+  if(!STATUS[o.status])o.status='not_started';
+  o.len=num(o.len)>0?num(o.len):6;o.wid=num(o.wid)>0?num(o.wid):3;
+  return o;
+}
+async function saveUnit(u){
+  units.set(u.id,u);
+  if(db){await db.collection('plantrooms').doc(u.id).set(u)}
+  refresh();
+}
+async function logEvent(ev){
+  events.unshift(ev);events=events.slice(0,600);
+  if(db){await db.collection('events').add(ev)}
+  renderLog();if(selected&&units.get(selected))renderHist(units.get(selected));
+}
+async function removeUnit(id){
+  units.delete(id);
+  if(db){await db.collection('plantrooms').doc(id).delete()}
+  if(selected===id)selected=null;
+  refresh();
+}
+
+/* ---------- layout: started units stay put, planned units are re-packed around them ---------- */
+const fp=(x,z,rot,l,w)=>{const sx=rot?w:l,sz=rot?l:w;return [x-sx/2,x+sx/2,z-sz/2,z+sz/2]};
+const hit=(a,b,g)=>a[0]<b[1]+g&&a[1]>b[0]-g&&a[2]<b[3]+g&&a[3]>b[2]-g;
+function inFloor(r){return r[0]>=FLOOR.x0+WALL_MARGIN&&r[1]<=FLOOR.x1-WALL_MARGIN&&r[2]>=FLOOR.z0+WALL_MARGIN&&r[3]<=FLOOR.z1-WALL_MARGIN}
+function lockedRects(exceptId){
+  const out=[];
+  units.forEach(u=>{if(inWh(u)&&u.pos&&u.id!==exceptId)out.push(fp(u.pos.x,u.pos.z,u.pos.rot?1:0,u.len,u.wid))});
+  return out;
+}
+function checkSpot(u,x,z,rot){
+  const r=fp(x,z,rot,u.len,u.wid);
+  if(!inFloor(r))return 'Outside the usable floor (keep '+WALL_MARGIN+' m from the walls)';
+  const o=OBST.find(o=>hit(r,o,0.2));if(o)return 'Overlaps: '+o[4];
+  if(lockedRects(u.id).some(l=>hit(r,l,0.4)))return 'Overlaps a started plantroom';
+  return '';
+}
+let layoutCache={key:'',slots:new Map(),nofit:[]};
+function layout(){
+  const arr=[...units.values()];
+  const key=arr.map(u=>[u.id,u.status,u.len,u.wid,u.pos?u.pos.x+','+u.pos.z+','+u.pos.rot:''].join(':')).sort().join('|');
+  if(key===layoutCache.key)return layoutCache;
+  const slots=new Map(),nofit=[];
+  const placed=lockedRects(null);
+  arr.filter(u=>inWh(u)&&u.pos).forEach(u=>slots.set(u.id,{x:u.pos.x,z:u.pos.z,rot:u.pos.rot?Math.PI/2:0}));
+  // started units with no saved spot: treat as planned
+  const planned=arr.filter(u=>u.status==='not_started'||(inWh(u)&&!u.pos));
+  planned.sort((a,b)=>(b.len*b.wid)-(a.len*a.wid)||(a.id<b.id?-1:1));
+  const blockers=OBST.concat(KEEP_CLEAR);
+  let ov=0;
+  planned.forEach(u=>{
+    let done=false;
+    for(let x=FLOOR.x0+WALL_MARGIN;x<=FLOOR.x1&&!done;x+=STEP){
+      for(let z=FLOOR.z1-WALL_MARGIN;z>=FLOOR.z0&&!done;z-=STEP){
+        for(const rot of [0,1]){
+          const sx=rot?u.wid:u.len,sz=rot?u.len:u.wid;
+          const r=[x,x+sx,z-sz,z];
+          if(!inFloor(r))continue;
+          if(blockers.some(o=>hit(r,o,0.2)))continue;
+          if(placed.some(p=>hit(r,p,GAP)))continue;
+          placed.push(r);slots.set(u.id,{x:x+sx/2,z:z-sz/2,rot:rot?Math.PI/2:0});done=true;break;
+        }
+      }
+    }
+    if(!done){nofit.push(u.id);slots.set(u.id,{x:-40+8*(ov++%12),z:15+Math.floor(ov/12)*6,rot:0,nofit:true})}
+  });
+  layoutCache={key,slots,nofit};return layoutCache;
+}
+function truckSlot(i){const xs=[-45,-22,9,28,44];return {x:xs[i%5],z:-17-8*Math.floor(i/5),rot:0}}
+
+/* ---------- where the scan happened (phone/tablet GPS, when the page is allowed to read it) ---------- */
+function getGps(){return new Promise(res=>{
+  if(!navigator.geolocation)return res(null);
+  let done=false;const fin=v=>{if(!done){done=true;clearTimeout(t);res(v)}};const t=setTimeout(()=>fin(null),4000);
+  try{navigator.geolocation.getCurrentPosition(p=>fin({lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy||0)}),()=>fin(null),{enableHighAccuracy:true,timeout:3500,maximumAge:60000})}catch(e){fin(null)}
+})}
+
+/* ---------- business rules ---------- */
+async function setStatus(id,status,opts){
+  opts=opts||{};
+  const u=units.get(id);if(!u)return {ok:false,msg:'Unknown plantroom '+id};
+  const next=Object.assign({},u,{status,updatedAt:nowIso(),updatedBy:who||'unknown'});
+  let siteName='';
+  if(status==='started'||status==='built'){
+    let pos=opts.pos||(status==='built'?u.pos:null);
+    if(!pos){const s=layout().slots.get(id);if(!s||s.nofit)return {ok:false,msg:'No space left on the floor for '+id+'. Place it manually or free some space.'};pos={x:s.x,z:s.z,rot:s.rot?1:0}}
+    const bad=checkSpot(u,pos.x,pos.z,pos.rot?1:0);if(bad)return {ok:false,msg:bad};
+    next.pos={x:Math.round(pos.x*100)/100,z:Math.round(pos.z*100)/100,rot:pos.rot?1:0};
+  }else{next.pos=null}
+  if(status==='shipped'){
+    const s=opts.site||u.dest;
+    if(s&&isFinite(s.lat)&&isFinite(s.lon)&&s.name){next.dest={name:s.name,lat:s.lat,lon:s.lon};siteName=s.name}
+    next.completed=null;next.arrived=null;
+  }
+  if(status==='on_site'||status==='complete'){
+    const g=opts.gps,m=opts.site||(status==='complete'?(u.arrived||u.dest):u.dest);
+    const name=(opts.site&&opts.site.name)||(status==='complete'&&u.arrived&&u.arrived.name)||(u.dest&&u.dest.name)||(g?'Scanned location':'Location not captured');
+    const lat=g?g.lat:(m&&isFinite(m.lat)?m.lat:null),lon=g?g.lon:(m&&isFinite(m.lon)?m.lon:null);
+    if(lat!==null&&!next.dest)next.dest={name,lat,lon};
+    const rec={name,lat,lon,at:nowIso(),fromGps:!!g,acc:g?g.acc:null};
+    if(status==='on_site'){next.arrived=rec;next.completed=null}else{next.completed=rec;next.arrived=u.arrived||null}
+    siteName=name+(g?' (GPS)':'');
+  }
+  if(status==='started'||status==='built'){next.completed=null;next.arrived=null}
+  if(status==='shipped'){next.arrived=null}
+  if(status==='not_started'){next.dest=null;next.completed=null;next.arrived=null}
+  await saveUnit(next);
+  const rec2=status==='on_site'?next.arrived:status==='complete'?next.completed:status==='shipped'?next.dest:null;
+  await logEvent({unit:id,name:u.name||'',from:u.status,to:status,site:siteName,lat:rec2&&isFinite(rec2.lat)?rec2.lat:null,lon:rec2&&isFinite(rec2.lon)?rec2.lon:null,gps:!!(opts.gps),by:who||'unknown',at:nowIso(),note:opts.note||''});
+  return {ok:true,msg:id+' → '+STATUS[status].label+(siteName?' ('+siteName+')':'')};
+}
+
+/* ---------- site form (name, quick place, lat/lon, pick on map) ---------- */
+let picker=null; // the form waiting for a map click
+function siteForm(root){
+  const w=el('div','sitef');
+  w.appendChild(el('div','muted','Site (needed to ship or complete)'));
+  const nm=el('input');nm.type='text';nm.placeholder='Site name, e.g. Leeds data centre';
+  const pl=el('select');pl.appendChild(new Option('Quick place…',''));PLACES.forEach((p,i)=>pl.appendChild(new Option(p[0],String(i))));
+  const row=el('div','two');const la=el('input');la.type='text';la.placeholder='Latitude';const lo=el('input');lo.type='text';lo.placeholder='Longitude';
+  row.appendChild(la);row.appendChild(lo);
+  const pick=el('button','btn sm','Pick on map…');pick.type='button';pick.style.marginTop='6px';
+  [nm].forEach(i=>i.style.marginTop='6px');pl.style.marginTop='6px';row.style.marginTop='6px';
+  [nm,pl,row,pick].forEach(x=>w.appendChild(x));
+  pl.addEventListener('change',()=>{const p=PLACES[+pl.value];if(!p)return;la.value=p[1];lo.value=p[2];if(!nm.value)nm.value=p[0]});
+  pick.addEventListener('click',()=>{picker=api;showTab('map');banner('Click the map to set the site location')});
+  const api={el:w,
+    get(){const lat=num(la.value),lon=num(lo.value),name=nm.value.trim();
+      if(!name||!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;return {name,lat,lon}},
+    set(s){nm.value=s.name||nm.value;la.value=s.lat!=null?(+s.lat).toFixed(4):'';lo.value=s.lon!=null?(+s.lon).toFixed(4):''},
+    clear(){nm.value=la.value=lo.value='';pl.value=''}};
+  root.appendChild(w);return api;
+}
+const scanSite=siteForm($('scanSiteWrap')),detSite=siteForm($('dSiteWrap'));
+
+/* ---------- three.js scene ---------- */
+const canvas=$('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xdfe6ee);
+const camera=new THREE.PerspectiveCamera(45,1,0.5,1200);
+const HOME={dir:new THREE.Vector3(0,0.78,0.62).normalize(),target:new THREE.Vector3(2,0,-6),pos:new THREE.Vector3()};
+function placeHome(){const a=Math.max(0.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));const d=Math.min(300,Math.max(100,135/(0.828*a)));HOME.pos.copy(HOME.target).addScaledVector(HOME.dir,d)}
+placeHome();camera.position.copy(HOME.pos);
+const controls=new THREE.OrbitControls(camera,canvas);
+controls.target.copy(HOME.target);controls.maxPolarAngle=Math.PI*0.49;controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a94a3,0.95));
+const sun=new THREE.DirectionalLight(0xffffff,0.55);sun.position.set(40,80,30);scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshBasicMaterial({color:0xcfd8e2}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-0.15;scene.add(ground);
+
+const layers={roof:[],walls:[]};
+fetch('warehouse.b64.txt?k='+encodeURIComponent(window.APP_KEY||'')).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>{
+  const bin=atob(t.trim()),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  new THREE.GLTFLoader().parse(u8.buffer,'',gltf=>{
+    gltf.scene.traverse(o=>{
+      if(!o.isMesh)return;const n=(o.name||'').toLowerCase();
+      if(o.geometry){o.geometry=o.geometry.toNonIndexed();o.geometry.computeVertexNormals()}
+      if(n==='roof')layers.roof.push(o);
+      if(n==='walls_ext'||n==='walls_int'||n==='glazing')layers.walls.push(o);
+      if(o.material){o.material.side=THREE.DoubleSide;o.material.metalness=0.05;o.material.roughness=0.9;
+        if(n==='roof'){o.material.depthWrite=false}
+        if(n==='walls_ext'){o.material.transparent=true;o.material.opacity=0.5;o.material.depthWrite=false}
+        if(o.material.opacity<1){o.material.transparent=true;o.material.depthWrite=false}}
+    });
+    scene.add(gltf.scene);$('loading').classList.add('hide');
+  },err=>{$('loading').textContent='Could not read the warehouse model.';console.error(err)});
+}).catch(e=>{$('loading').textContent='Could not load the warehouse model ('+e.message+'). Tracking still works.';setTimeout(()=>$('loading').classList.add('hide'),2500)});
+
+function textSprite(text,o){
+  o=o||{};const c=document.createElement('canvas');const s=o.size||64;const ctx=c.getContext('2d');
+  ctx.font='600 '+s+'px system-ui,sans-serif';const w=Math.ceil(ctx.measureText(text).width)+24;c.width=w;c.height=s+24;
+  ctx.font='600 '+s+'px system-ui,sans-serif';ctx.textBaseline='middle';
+  if(o.bg){ctx.fillStyle=o.bg;ctx.beginPath();ctx.roundRect?ctx.roundRect(0,0,c.width,c.height,16):ctx.rect(0,0,c.width,c.height);ctx.fill()}
+  ctx.fillStyle=o.fg||'#1c2430';ctx.fillText(text,12,c.height/2+2);
+  const tex=new THREE.CanvasTexture(c);tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:o.depthTest!==false}));
+  const h=o.height||2;sp.scale.set(h*c.width/c.height,h,1);return sp;
+}
+/* build area + no-go areas drawn on the floor so you can check them against the model */
+const zoneGroup=new THREE.Group();scene.add(zoneGroup);
+(function(){
+  const flat=(r,col,op,y)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(r[1]-r[0],r[3]-r[2]),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,side:THREE.DoubleSide}));
+    m.rotation.x=-Math.PI/2;m.position.set((r[0]+r[1])/2,y,(r[2]+r[3])/2);zoneGroup.add(m);return m};
+  flat([FLOOR.x0+WALL_MARGIN,FLOOR.x1-WALL_MARGIN,FLOOR.z0+WALL_MARGIN,FLOOR.z1-WALL_MARGIN],0x22c55e,0.10,0.04);
+  OBST.forEach(o=>flat(o,0xef4444,0.22,0.05));
+  KEEP_CLEAR.forEach(o=>flat(o,0xf59e0b,0.14,0.05));
+  const t=textSprite('PLANTROOM BUILD AREA',{size:50,fg:'#166534',bg:'rgba(220,252,231,0.9)',height:1.8});t.position.set(2,0.8,0);zoneGroup.add(t);
+  const y=textSprite('YARD / TRUCKS',{size:50,fg:'#fff',bg:'#1d4ed8',height:1.8});y.position.set(0,0.8,-30);zoneGroup.add(y);
+})();
+
+/* truck (simple model) */
+function makeTruck(){
+  const g=new THREE.Group();
+  const M=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:0.7,metalness:0.2});
+  const box=(w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);g.add(m);return m};
+  box(13.6,0.25,2.55,0x374151,-1.6,1.15,0);                // trailer deck
+  box(13.6,0.35,0.4,0x1f2937,-1.6,0.85,0);                 // chassis beam
+  box(2.7,2.9,2.5,0x1d4ed8,6.4,1.7,0);                     // cab
+  box(0.1,1.1,2.1,0x93c5fd,7.78,2.2,0);                    // windscreen
+  box(1.2,0.8,2.5,0x1e3a8a,7.9,0.7,0);                     // bumper block
+  const wh=(x,z)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.4,16),M(0x111827));m.rotation.x=Math.PI/2;m.position.set(x,0.55,z);g.add(m)};
+  [-6,-4.8,-3.6].forEach(x=>{wh(x,1.2);wh(x,-1.2)});[6.9,5.2].forEach(x=>{wh(x,1.2);wh(x,-1.2)});
+  return g;
+}
+const unitGroup=new THREE.Group();scene.add(unitGroup);
+const views=new Map();
+const cube=new THREE.BoxGeometry(1,1,1),cubeEdges=new THREE.EdgesGeometry(cube);
+function ensureView(u){
+  let v=views.get(u.id);if(v)return v;
+  const g=new THREE.Group();
+  const truck=makeTruck();truck.visible=false;g.add(truck);
+  const mat=new THREE.MeshStandardMaterial({color:0x9aa3ad,roughness:0.6,metalness:0.1,transparent:true});
+  const mesh=new THREE.Mesh(cube,mat);mesh.userData.id=u.id;g.add(mesh);
+  const edges=new THREE.LineSegments(cubeEdges,new THREE.LineBasicMaterial({color:0x1c2430}));g.add(edges);
+  const label=textSprite(u.id,{size:56,fg:'#fff',bg:'rgba(28,36,48,0.85)',height:1.25});label.userData.id=u.id;g.add(label);
+  unitGroup.add(g);
+  v={group:g,truck,mat,mesh,edges,label,target:null,fresh:true};views.set(u.id,v);return v;
+}
+function sync3d(){
+  const L=layout();let ti=0;
+  views.forEach((v,id)=>{if(!units.has(id)){unitGroup.remove(v.group);views.delete(id)}});
+  [...units.values()].sort((a,b)=>a.id<b.id?-1:1).forEach(u=>{
+    const v=ensureView(u),st=STATUS[u.status];
+    v.group.visible=u.status!=='complete'&&u.status!=='on_site';
+    v.mat.color.setHex(u.status==='started'&&!(L.slots.get(u.id)||{}).nofit?st.color:st.color);
+    v.mat.opacity=st.opacity;v.mat.depthWrite=st.opacity>=1;
+    const shipped=u.status==='shipped';
+    v.truck.visible=shipped;
+    const lift=shipped?1.3:0,off=shipped?-1.6:0;
+    v.mesh.scale.set(u.len,UNIT_H,u.wid);v.edges.scale.set(u.len,UNIT_H,u.wid);
+    v.mesh.position.set(off,lift+UNIT_H/2,0);v.edges.position.copy(v.mesh.position);
+    v.label.position.set(off,lift+UNIT_H+1.3,0);
+    let s=shipped?truckSlot(ti++):L.slots.get(u.id);
+    if(!s)s={x:0,z:0,rot:0};
+    v.target=s;
+    if(v.fresh){v.group.position.set(s.x,0,s.z);v.group.rotation.y=s.rot;v.fresh=false}
+  });
+  views.forEach((v,id)=>{const on=id===selected;v.mat.emissive.setHex(on?0x4455aa:0x000000);v.edges.material.color.setHex(on?0x1d4ed8:0x1c2430)});
+}
+let labelsOn=true,focusT=null,homePlaced=false,tab='3d';
+function tick(){
+  requestAnimationFrame(tick);
+  if(tab!=='3d')return;
+  views.forEach(v=>{if(!v.target)return;const p=v.group.position,t=v.target;
+    p.x+=(t.x-p.x)*0.12;p.z+=(t.z-p.z)*0.12;v.group.rotation.y+=(t.rot-v.group.rotation.y)*0.12;v.label.visible=labelsOn});
+  if(focusT){controls.target.lerp(focusT,0.12);if(controls.target.distanceTo(focusT)<0.05)focusT=null}
+  controls.update();
+  const w=canvas.clientWidth,h=canvas.clientHeight,pr=renderer.getPixelRatio();
+  if(w>0&&(canvas.width!==Math.floor(w*pr)||canvas.height!==Math.floor(h*pr))){
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    if(!homePlaced){homePlaced=true;placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target)}}
+  renderer.render(scene,camera);
+}
+tick();
+
+/* picking + click-to-place on the floor */
+let placing=null; // {id,rot}
+window.isPlacing=()=>!!placing;
+let downXY=null;
+canvas.addEventListener('pointerdown',e=>{downXY=[e.clientX,e.clientY]});
+canvas.addEventListener('pointerup',async e=>{
+  if(!downXY||Math.hypot(e.clientX-downXY[0],e.clientY-downXY[1])>5)return;
+  const r=canvas.getBoundingClientRect();
+  const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+  const rc=new THREE.Raycaster();rc.setFromCamera(m,camera);
+  if(placing){
+    const pt=new THREE.Vector3();
+    if(rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),pt)){
+      const x=Math.round(pt.x/0.5)*0.5,z=Math.round(pt.z/0.5)*0.5;
+      const pl=placing;const res=await setStatus(pl.id,'started',{pos:{x,z,rot:pl.rot},note:'placed by hand'});
+      flash($('scanMsg'),res.msg,res.ok);if(res.ok){placing=null;banner('')}else banner(res.msg+' – click again, R to rotate, Esc to cancel');
+    }
+    return;
+  }
+  const h=rc.intersectObjects([...views.values()].filter(v=>v.group.visible).map(v=>v.mesh),false)[0];
+  if(h)select(h.object.userData.id,false);
+});
+window.addEventListener('keydown',e=>{
+  if(!placing)return;
+  if(e.key==='Escape'){placing=null;banner('')}
+  if(e.key==='r'||e.key==='R'){placing.rot=placing.rot?0:1;banner('Click the floor to place '+placing.id+(placing.rot?' (rotated)':'')+' – R rotates, Esc cancels')}
+});
+function banner(t){const b=$('banner');b.textContent=t||'';b.classList.toggle('hide',!t)}
+function toggle(btn,fn){btn.addEventListener('click',()=>{const on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',on);fn(on)})}
+/* plan PDF: true wall outline (model sliced ~1 m above floor), build area, locked and planned plantrooms */
+function wallSegments(h){
+  const segs=[],key=new Set();
+  layers.walls.forEach(o=>{
+    const g=o.geometry;if(!g||!g.attributes.position)return;o.updateMatrixWorld(true);
+    const pos=g.attributes.position,idx=g.index,m=o.matrixWorld,v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+    const n=idx?idx.count:pos.count;
+    for(let i=0;i<n;i+=3){
+      for(let k=0;k<3;k++)v[k].fromBufferAttribute(pos,idx?idx.getX(i+k):i+k).applyMatrix4(m);
+      const pts=[];
+      for(let k=0;k<3;k++){const a=v[k],b=v[(k+1)%3];
+        if((a.y-h)*(b.y-h)<0){const t=(h-a.y)/(b.y-a.y);pts.push([a.x+t*(b.x-a.x),a.z+t*(b.z-a.z)])}}
+      if(pts.length===2){const k2=pts.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join('|');if(!key.has(k2)){key.add(k2);segs.push([pts[0][0],pts[0][1],pts[1][0],pts[1][1]])}}
+    }
+  });
+  return segs;
+}
+function exportPlanPdf(){
+  if(!window.jspdf){toast('PDF library did not load',false);return}
+  const segs=wallSegments(1.0);
+  const L=layout();
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  segs.forEach(s=>{x0=Math.min(x0,s[0],s[2]);x1=Math.max(x1,s[0],s[2]);z0=Math.min(z0,s[1],s[3]);z1=Math.max(z1,s[1],s[3])});
+  if(!isFinite(x0)){x0=FLOOR.x0;x1=FLOOR.x1;z0=FLOOR.z0;z1=FLOOR.z1}
+  const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a3'});
+  const PW=420,PH=297,M=15,top=30;
+  const sc=Math.min((PW-2*M)/(x1-x0),(PH-top-M-22)/(z1-z0));
+  const X=x=>M+(x-x0)*sc,Y=z=>top+(z1-z)*sc;   // north (+z) up
+  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('7 Enterprise Way – plantroom plan',M,16);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(new Date().toLocaleString('en-GB'),M,22);
+  // build area
+  doc.setFillColor(232,246,236);doc.setDrawColor(22,101,52);doc.setLineWidth(0.3);doc.setLineDashPattern([2,1.5],0);
+  doc.rect(X(FLOOR.x0),Y(FLOOR.z1),(FLOOR.x1-FLOOR.x0)*sc,(FLOOR.z1-FLOOR.z0)*sc,'FD');doc.setLineDashPattern([],0);
+  // obstacles
+  doc.setFillColor(210,210,210);doc.setDrawColor(130,130,130);
+  OBST.forEach(r=>doc.rect(X(r[0]),Y(r[3]),(r[1]-r[0])*sc,(r[3]-r[2])*sc,'FD'));
+  // walls
+  doc.setDrawColor(40,40,40);doc.setLineWidth(0.35);
+  segs.forEach(s=>doc.line(X(s[0]),Y(s[1]),X(s[2]),Y(s[3])));
+  // doors
+  doc.setDrawColor(180,83,9);doc.setLineWidth(1.2);
+  DOORS.forEach(d=>doc.line(X(d[0]),Y(FLOOR.z0-0.3),X(d[1]),Y(FLOOR.z0-0.3)));
+  // plantrooms (only those inside the warehouse: planned + started)
+  const cnt={not_started:0,started:0,built:0,shipped:0,on_site:0,complete:0};
+  [...units.values()].forEach(u=>{cnt[u.status]++;
+    if(u.status!=='not_started'&&!inWh(u))return;
+    const sl=L.slots.get(u.id);if(!sl||sl.nofit)return;
+    const rot=sl.rot?1:0,sx=rot?u.wid:u.len,sz=rot?u.len:u.wid;
+    const started=inWh(u);
+    if(started){doc.setFillColor(245,158,11);doc.setDrawColor(146,64,14)}else{doc.setFillColor(255,255,255);doc.setDrawColor(100,100,100)}
+    doc.setLineWidth(started?0.5:0.3);if(!started)doc.setLineDashPattern([1.5,1],0);
+    doc.rect(X(sl.x-sx/2),Y(sl.z+sz/2),sx*sc,sz*sc,started?'FD':'D');doc.setLineDashPattern([],0);
+    doc.setTextColor(20,20,20);doc.setFontSize(7);doc.text(u.id,X(sl.x),Y(sl.z)+1,{align:'center'});
+  });
+  // scale bar 10 m, legend, counts
+  const bx=M,by=PH-14;doc.setDrawColor(0);doc.setLineWidth(0.6);doc.line(bx,by,bx+10*sc,by);doc.setFontSize(8);doc.text('10 m',bx+5*sc,by-1.5,{align:'center'});
+  doc.setFontSize(9);doc.setTextColor(0);
+  doc.text('Dashed green = build area · grey = racks/walkways · solid orange = started/built (location locked) · dashed white = planned (can move) · brown = doors',M+10*sc+12,by);
+  doc.text('Not started '+cnt.not_started+'   Started '+cnt.started+'   Built '+cnt.built+'   Shipped '+cnt.shipped+'   On site '+cnt.on_site+'   In place '+cnt.complete,M+10*sc+12,by+6);
+  const blob=doc.output('blob');
+  claude.use('downloads').then(dl=>{
+    if(!dl){doc.save('7-enterprise-way-plan.pdf');return}
+    return dl.save({filename:'7-enterprise-way-plan.pdf',data:blob}).then(()=>toast('Plan PDF saved',true),e=>toast('PDF not saved: '+(e&&e.message||e),false));
+  }).catch(()=>{try{doc.save('7-enterprise-way-plan.pdf')}catch(e){toast('Downloads are blocked here',false)}});
+}
+$('tPdf').addEventListener('click',()=>{try{exportPlanPdf()}catch(e){toast('PDF failed: '+e.message,false)}});
+toggle($('tRoof'),on=>layers.roof.forEach(o=>o.visible=on));
+toggle($('tWalls'),on=>layers.walls.forEach(o=>o.visible=on));
+toggle($('tLabels'),on=>{labelsOn=on});
+toggle($('tZone'),on=>{zoneGroup.visible=on});
+$('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null});
+
+/* ---------- tabs ---------- */
+function showTab(t){
+  tab=t;
+  $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
+  $('map').classList.toggle('on',t==='map');
+  $('viewTools').style.display=t==='3d'?'flex':'none';
+  $('legend3d').classList.toggle('hide',t!=='3d');
+  if(t==='map'){requestAnimationFrame(()=>{if(!mv.init)fitMap();drawMap()})}
+  else if(!picker)banner(placing?banner(''):'');
+  if(t==='3d'&&!placing&&!picker)banner('');
+}
+$('t3d').addEventListener('click',()=>{picker=null;showTab('3d')});
+$('tMap').addEventListener('click',()=>showTab('map'));
+
+/* ---------- site map ---------- */
+const mv={ox:0,oy:0,size:1024,init:false};
+let LAND=[],landProj=[];
+const mx=lon=>(lon+180)/360;
+const my=lat=>{const r=lat*Math.PI/180;return (1-Math.log(Math.tan(Math.PI/4+r/2))/Math.PI)/2};
+const invLon=x=>x*360-180;
+const invLat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;
+fetch('uk.json').then(r=>r.json()).then(d=>{LAND=d;landProj=d.map(f=>({c:f.c,pts:f.r.reduce((a,v,i)=>{if(i%2===0)a.push([mx(v),0]);else a[a.length-1][1]=my(v);return a},[])}));if(tab==='map')drawMap()}).catch(()=>{});
+function mapSize(){const r=$('map').getBoundingClientRect();return {w:r.width||600,h:r.height||500}}
+function fitMap(){
+  const {w,h}=mapSize();const x0=mx(-8.6),x1=mx(1.9),y0=my(58.9),y1=my(49.8);
+  const s=Math.min(w/(x1-x0),h/(y1-y0))*0.92;
+  mv.size=s;mv.ox=w/2-s*(x0+x1)/2;mv.oy=h/2-s*(y0+y1)/2;mv.init=true;
+}
+const P=(lon,lat)=>[mv.ox+mx(lon)*mv.size,mv.oy+my(lat)*mv.size];
+let mapRaf=0;
+function drawMap(){cancelAnimationFrame(mapRaf);mapRaf=requestAnimationFrame(drawMapNow)}
+function svgEl(tag,attrs){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
+function sitePins(){
+  const g=new Map();
+  units.forEach(u=>{
+    if(u.status==='shipped'&&u.dest)add('shipped',u.dest,u);
+    if(u.status==='on_site'&&(u.arrived||u.dest))add('on_site',u.arrived||u.dest,u);
+    if(u.status==='complete'&&(u.completed||u.arrived||u.dest))add('complete',u.completed||u.arrived||u.dest,u);
+  });
+  function add(kind,s,u){if(!s||!isFinite(s.lat)||!isFinite(s.lon)||s.lat===null)return;const k=kind+'|'+(+s.lat).toFixed(3)+'|'+(+s.lon).toFixed(3)+'|'+s.name;
+    if(!g.has(k))g.set(k,{kind,name:s.name,lat:+s.lat,lon:+s.lon,units:[]});g.get(k).units.push(u)}
+  return [...g.values()];
+}
+let popKey=null;
+function drawMapNow(){
+  const svg=$('svg');const {w,h}=mapSize();svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.textContent='';
+  svg.appendChild(svgEl('rect',{x:0,y:0,width:w,height:h,fill:'#cfe3f2'}));
+  landProj.forEach(f=>{
+    let d='';f.pts.forEach((p,i)=>{d+=(i?'L':'M')+(mv.ox+p[0]*mv.size).toFixed(1)+' '+(mv.oy+p[1]*mv.size).toFixed(1)});d+='Z';
+    const home=f.c==='826'||f.c==='372';
+    svg.appendChild(svgEl('path',{d,fill:home?'#f4f1e8':'#e5e8ec',stroke:'#9aa7b4','stroke-width':home?0.8:0.5,'stroke-linejoin':'round'}));
+  });
+  if(!landProj.length){const t=svgEl('text',{x:20,y:30,fill:'#667085','font-size':13});t.textContent='Loading map…';svg.appendChild(t)}
+  const pins=sitePins();
+  const seen=new Map();
+  pins.forEach(p=>{
+    let [x,y]=P(p.lon,p.lat);
+    const kk=Math.round(x/6)+','+Math.round(y/6);const n=seen.get(kk)||0;seen.set(kk,n+1);if(n)x+=12*n;
+    const col=p.kind==='complete'?'#16a34a':p.kind==='on_site'?'#7c3aed':'#2563eb';
+    const gEl=svgEl('g',{style:'cursor:pointer'});
+    gEl.appendChild(svgEl('circle',{cx:x,cy:y,r:13,fill:col,stroke:'#fff','stroke-width':2.5}));
+    const t=svgEl('text',{x:x,y:y+4.5,'text-anchor':'middle',fill:'#fff','font-size':12,'font-weight':700});t.textContent=p.units.length>1?p.units.length:(p.kind==='complete'?'✓':p.kind==='on_site'?'●':'→');gEl.appendChild(t);
+    const lb=svgEl('text',{x:x+17,y:y+4,fill:'#1c2430','font-size':12,'font-weight':600,stroke:'#fff','stroke-width':3,'paint-order':'stroke'});lb.textContent=p.name;gEl.appendChild(lb);
+    gEl.addEventListener('pointerdown',e=>e.stopPropagation());
+    gEl.addEventListener('click',e=>{e.stopPropagation();showPop(p)});
+    svg.appendChild(gEl);
+  });
+  if(tempPin){const [x,y]=P(tempPin.lon,tempPin.lat);svg.appendChild(svgEl('circle',{cx:x,cy:y,r:9,fill:'none',stroke:'#dc2626','stroke-width':3}))}
+  if(!pins.length){const t=svgEl('text',{x:w/2,y:h-24,'text-anchor':'middle',fill:'#475467','font-size':13});t.textContent='No shipped or completed plantrooms yet';svg.appendChild(t)}
+}
+let tempPin=null;
+function showPop(p){
+  const pop=$('pop');pop.textContent='';pop.classList.remove('hide');
+  pop.appendChild(el('h3',null,p.name));
+  pop.appendChild(el('div','muted',(p.kind==='complete'?'In place here (location saved at scan)':p.kind==='on_site'?'Arrived here (location saved at scan)':'Shipped to this site (in transit)')+' · '+p.lat.toFixed(3)+', '+p.lon.toFixed(3)));
+  p.units.forEach(u=>{
+    const it=el('div','it');it.appendChild(el('b',null,u.id));it.appendChild(document.createTextNode(' '+(u.name||'')+(u.job?' · '+u.job:'')));
+    if(p.kind==='complete'&&u.completed&&u.completed.at){const t=new Date(u.completed.at);if(!isNaN(t))it.appendChild(el('div','muted','Completed '+t.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})))}
+    it.addEventListener('click',()=>{select(u.id,false)});pop.appendChild(it);
+  });
+  const c=el('button','btn sm','Close');c.style.marginTop='6px';c.addEventListener('click',()=>pop.classList.add('hide'));pop.appendChild(c);
+}
+(function mapInput(){
+  const m=$('map');let drag=null,moved=0;
+  m.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,.pop'))return;drag={x:e.clientX,y:e.clientY};moved=0;m.setPointerCapture&&m.setPointerCapture(e.pointerId)});
+  m.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved+=Math.abs(dx)+Math.abs(dy);mv.ox+=dx;mv.oy+=dy;drag={x:e.clientX,y:e.clientY};drawMap()});
+  m.addEventListener('pointerup',e=>{
+    const was=drag;drag=null;
+    if(!was||moved>4)return;
+    if(picker){
+      const r=m.getBoundingClientRect();const x=(e.clientX-r.left-mv.ox)/mv.size,y=(e.clientY-r.top-mv.oy)/mv.size;
+      const lon=invLon(x),lat=invLat(y);
+      picker.set({lat,lon,name:''});tempPin={lat,lon};picker=null;banner('');drawMap();
+      flash($('scanMsg'),'Location set: '+lat.toFixed(4)+', '+lon.toFixed(4)+'. Go back and press Apply.',true);
+    }else{$('pop').classList.add('hide')}
+  });
+  m.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY)},{passive:false});
+  function zoomAt(f,cx,cy){const r=m.getBoundingClientRect();const x=cx-r.left,y=cy-r.top;const ns=Math.max(300,Math.min(60000,mv.size*f));f=ns/mv.size;mv.ox=x-(x-mv.ox)*f;mv.oy=y-(y-mv.oy)*f;mv.size=ns;drawMap()}
+  $('mZin').addEventListener('click',()=>{const r=m.getBoundingClientRect();zoomAt(1.5,r.left+r.width/2,r.top+r.height/2)});
+  $('mZout').addEventListener('click',()=>{const r=m.getBoundingClientRect();zoomAt(1/1.5,r.left+r.width/2,r.top+r.height/2)});
+  $('mFit').addEventListener('click',()=>{fitMap();drawMap()});
+  window.addEventListener('resize',()=>{if(tab==='map')drawMap()});
+})();
+
+/* ---------- panel ---------- */
+function locText(u){
+  if(inWh(u)&&u.pos)return (u.status==='built'?'Built – ready to ship, at ':'Locked at ')+'x '+u.pos.x.toFixed(1)+', z '+u.pos.z.toFixed(1)+' m'+(u.pos.rot?' (rotated)':'');
+  if(u.status==='not_started'){const s=layout().slots.get(u.id);return s&&s.nofit?'Planned – no space left on the floor':'Planned spot (moves as plans change)'}
+  if(u.status==='shipped')return 'In transit to '+(u.dest?u.dest.name:'?');
+  if(u.status==='on_site')return 'Arrived at '+((u.arrived||u.dest||{}).name||'?')+' – waiting to be put in place';
+  if(u.status==='complete')return 'In place at '+((u.completed||u.dest||{}).name||'?');
+  return '';
+}
+function renderChips(){
+  const c=$('chips');c.textContent='';
+  const counts={all:units.size,not_started:0,started:0,built:0,shipped:0,on_site:0,complete:0};
+  units.forEach(u=>{counts[u.status]++});
+  [['all','All'],['not_started','Not started'],['started','Started'],['built','Built'],['shipped','Shipped'],['on_site','On site'],['complete','In place']].forEach(([k,l])=>{
+    const b=el('button','chip',l+' '+counts[k]);b.setAttribute('aria-pressed',filter===k);
+    b.addEventListener('click',()=>{filter=k;renderChips();renderList()});c.appendChild(b)});
+}
+function renderList(){
+  const l=$('list');l.textContent='';
+  const arr=[...units.values()].filter(u=>filter==='all'||u.status===filter).sort((a,b)=>a.id<b.id?-1:1);
+  arr.forEach(u=>{
+    const it=el('div','item'+(u.id===selected?' sel':''));
+    it.appendChild(el('span','id',u.id));
+    const nm=el('span','nm');nm.appendChild(document.createTextNode(u.name||''));if(u.job)nm.appendChild(el('span','loc',' · '+u.job));
+    it.appendChild(nm);
+    it.appendChild(el('span','badge b-'+u.status,STATUS[u.status].label));
+    it.addEventListener('click',()=>select(u.id,true));l.appendChild(it);
+  });
+  if(!arr.length)l.appendChild(el('div','muted','Nothing here.'));
+  $('total').textContent='('+units.size+')';
+  $('seedWrap').classList.toggle('hide',units.size>0);
+  const nf=layout().nofit;const fw=$('fitWarn');
+  fw.classList.toggle('hide',!nf.length);if(nf.length)fw.textContent='No space left for: '+nf.join(', ')+'. They are shown outside the north wall until room is freed.';
+}
+function renderLog(){
+  const l=$('log');l.textContent='';
+  if(!events.length){l.appendChild(el('span','muted','Nothing logged yet.'));return}
+  events.slice(0,40).forEach(e=>{
+    const d=el('div');const t=new Date(e.at);const ts=isNaN(t)?'':t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    d.appendChild(el('b',null,e.unit));
+    const nm=s=>STATUS[LEGACY[s]||s]?STATUS[LEGACY[s]||s].label:(s||'new');
+    d.appendChild(document.createTextNode(' '+nm(e.from)+' → '+nm(e.to)+(e.site?' ('+e.site+')':'')));
+    d.appendChild(el('div','muted',ts+' · '+(e.by||'unknown')+(e.note?' · '+e.note:'')));l.appendChild(d);
+  });
+}
+let pendingStatus=null;
+function renderDetail(){
+  const u=selected&&units.get(selected);
+  $('detail').classList.toggle('hide',!u);if(!u)return;
+  $('dId').textContent=u.id;
+  const b=$('dBadge');b.textContent=STATUS[u.status].label;b.className='badge b-'+u.status;
+  $('dName').textContent=[u.name,u.job,u.len+' × '+u.wid+' m'].filter(Boolean).join(' · ');
+  const t=u.updatedAt?new Date(u.updatedAt):null;
+  $('dLoc').textContent=locText(u)+(t&&!isNaN(t)?' · updated '+t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+(u.updatedBy?' by '+u.updatedBy:''):'');
+  if(!pendingStatus||pendingStatus.id!==u.id)pendingStatus={id:u.id,status:u.status};
+  paintSeg();
+  $('dLen').value=u.len;$('dWid').value=u.wid;
+  $('dCode').textContent=u.id;
+  try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
+  try{const q=qrcode(0,'M');q.addData(location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}
+  renderHist(u);
+  $('del').textContent='Remove plantroom';$('del').dataset.arm='';
+}
+function renderHist(u){
+  const box=$('dHist');box.textContent='';
+  const rows=events.filter(e=>e.unit===u.id&&e.to).sort((a,b)=>a.at<b.at?-1:1);
+  if(!rows.length){box.appendChild(el('div','muted','No scans yet'));return}
+  rows.forEach(e=>{
+    const t=new Date(e.at),when=isNaN(t)?e.at:t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    const place=e.lat!=null?(e.site||'Scanned location')+' · '+(+e.lat).toFixed(4)+', '+(+e.lon).toFixed(4)+(e.gps?' (phone GPS)':''):(e.site||(e.to==='started'||e.to==='built'?'In the warehouse':'Location not recorded'));
+    const row=el('div','',null);row.style.cssText='padding:6px 0;border-top:1px solid var(--line);font-size:13px';
+    const h=el('div','',null);h.style.fontWeight='600';h.textContent=(STATUS[e.to]?STATUS[e.to].label:e.to)+' · '+when;
+    const p=el('div','muted',place+(e.by&&e.by!=='unknown'?' · '+e.by:''));
+    row.append(h,p);box.appendChild(row)});
+}
+function paintSeg(){
+  const s=pendingStatus.status,u=units.get(pendingStatus.id);
+  document.querySelectorAll('#detail [data-set]').forEach(btn=>btn.classList.toggle('on',btn.dataset.set===s));
+  $('dStartWrap').classList.toggle('hide',s!=='started'&&s!=='built');
+  const needSite=NEEDSITE(s);
+  $('dSiteWrap').classList.toggle('hide',!needSite);
+  if(needSite&&u){const ex=s==='complete'?(u.completed||u.arrived||u.dest):s==='on_site'?(u.arrived||u.dest):u.dest;if(ex&&!detSite.get())detSite.set(ex)}
+  $('placeBtn').textContent=u&&inWh(u)?'Move (unlock and place on floor)…':'Place on floor…';
+  $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
+  $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
+}
+function refresh(){sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
+function select(id,focus){
+  selected=id;pendingStatus=null;refresh();
+  const v=views.get(id),u=units.get(id);
+  if(focus&&tab==='3d'&&v&&v.target&&u&&u.status!=='complete'&&u.status!=='on_site')focusT=new THREE.Vector3(v.target.x,1,v.target.z);
+}
+document.querySelectorAll('#detail [data-set]').forEach(btn=>btn.addEventListener('click',()=>{if(!selected)return;pendingStatus={id:selected,status:btn.dataset.set};paintSeg()}));
+$('apply').addEventListener('click',async()=>{
+  if(!selected||!pendingStatus)return;
+  const st=pendingStatus.status;
+  const gps=(st==='on_site'||st==='complete')?await getGps():null;
+  const r=await setStatus(selected,st,{site:NEEDSITE(st)?detSite.get():null,gps});
+  flash($('scanMsg'),r.msg,r.ok);if(r.ok){pendingStatus=null;detSite.clear();renderDetail()}
+});
+$('placeBtn').addEventListener('click',()=>{
+  const u=units.get(selected);if(!u)return;
+  if(inWh(u)&&$('placeBtn').dataset.arm!=='1'){$('placeBtn').dataset.arm='1';$('placeBtn').textContent='Tap again to confirm moving a started plantroom';return}
+  $('placeBtn').dataset.arm='';placing={id:selected,rot:0};showTab('3d');banner('Click the floor to place '+selected+' – R rotates, Esc cancels');
+});
+$('saveSize').addEventListener('click',async()=>{
+  const u=units.get(selected);if(!u)return;const l=num($('dLen').value),w=num($('dWid').value);
+  if(!(l>0&&w>0&&l<=20&&w<=6)){flash($('scanMsg'),'Enter a length (max 20 m) and width (max 6 m)',false);return}
+  const next=Object.assign({},u,{len:l,wid:w});
+  if(inWh(u)&&u.pos){const bad=checkSpot(next,u.pos.x,u.pos.z,u.pos.rot);if(bad){flash($('scanMsg'),'Cannot resize here: '+bad,false);return}}
+  await saveUnit(next);flash($('scanMsg'),'Size saved',true);
+});
+$('del').addEventListener('click',async()=>{
+  const b=$('del');if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again to confirm removal';return}
+  const id=selected;await removeUnit(id);flash($('scanMsg'),id+' removed',true);
+});
+
+/* scanning */
+function flash(node,text,ok){node.textContent=text;node.className='msg '+(ok?'ok':'err');clearTimeout(node._t);node._t=setTimeout(()=>node.classList.add('hide'),7000)}
+$('mode').addEventListener('change',()=>$('scanSiteWrap').classList.toggle('hide',!['auto','ship','arrive','complete'].includes($('mode').value)));
+const NEXT={not_started:'started',started:'built',built:'shipped',shipped:'on_site',on_site:'complete',complete:null};
+const NEEDSITE=st=>st==='shipped'||st==='on_site'||st==='complete';
+let toastT=0;
+function toast(text,ok){const t=$('toast');t.textContent=text;t.style.background=ok?'#166534':'#991b1b';t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),3500)}
+function findUnit(raw){
+  const id=cleanId(String(raw||'').replace(/^.*#go-/i,'').replace(/^7EW:/i,''));
+  if(units.has(id))return id;
+  if(/^\d+$/.test(id)){const n=parseInt(id,10);for(const k of units.keys()){const m=k.match(/(\d+)$/);if(m&&parseInt(m[1],10)===n)return k}}
+  return '';
+}
+async function handleCode(raw){
+  const m=$('scanMsg');const code=String(raw||'').trim();
+  if(!code){flash(m,'Enter or scan a plantroom ID',false);return}
+  const id=findUnit(code);
+  if(!id){flash(m,'No plantroom matches "'+code+'"',false);toast('No plantroom: '+code,false);return}
+  select(id,true);
+  const u=units.get(id),mode=$('mode').value;
+  if(mode==='open'){flash(m,'Opened '+id,true);toast('Opened '+id,true);return}
+  const st=mode==='auto'?NEXT[u.status]:{start:'started',build:'built',ship:'shipped',arrive:'on_site',complete:'complete'}[mode];
+  if(!st){flash(m,id+' is already complete',false);toast(id+' is already complete',false);return}
+  const gps=(st==='on_site'||st==='complete')?await getGps():null;
+  const r=await setStatus(id,st,{site:NEEDSITE(st)?scanSite.get():null,gps,note:'scanned'+(gps?' at '+gps.lat.toFixed(5)+','+gps.lon.toFixed(5):'')});
+  flash(m,r.msg,r.ok);toast(r.msg,r.ok);if(r.ok)$('scanId').value='';
+}
+/* handheld (keyboard-style) scanners: fast keystrokes ending in Enter, even when no box is focused */
+let wedge='',wedgeT=0;
+document.addEventListener('keydown',e=>{
+  const t=e.target;if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return;
+  if((window.isPlacing&&window.isPlacing())||e.ctrlKey||e.metaKey||e.altKey)return;
+  const now=e.timeStamp;if(now-wedgeT>150)wedge='';wedgeT=now;
+  if(e.key==='Enter'){const c=wedge;wedge='';if(c.length>=2){e.preventDefault();handleCode(c)}return}
+  if(e.key&&e.key.length===1)wedge+=e.key;
+});
+$('appUrl').addEventListener('change',()=>{appUrl=$('appUrl').value.trim();if(db)db.collection('settings').doc('app').set({url:appUrl});if(selected)refresh()});
+/* opened from a phone-camera QR scan: confirm, then advance the plantroom */
+window.addEventListener('hashchange',()=>{const m=location.hash.match(/go-([A-Za-z0-9-]+)/);if(m){pendingScan=m[1];pendingT=Date.now();if(units.size)askScan(pendingScan),pendingScan=null}});
+async function askScan(code){
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  const id=findUnit(code);
+  if(!id){toast('No plantroom: '+code,false);return}
+  select(id,true);const u=units.get(id);
+  if(!NEXT[u.status]){toast(id+' is already in place',false);return}
+  if(u.updatedAt&&Date.now()-new Date(u.updatedAt).getTime()<10000&&u.updatedBy!=='sample data'){toast(id+' was just updated – ignoring repeat scan',false);return}
+  await handleCode(id);
+}
+$('scanGo').addEventListener('click',()=>handleCode($('scanId').value));
+$('scanId').addEventListener('keydown',e=>{if(e.key==='Enter')handleCode($('scanId').value)});
+async function decodePhoto(file){
+  const bmp=await createImageBitmap(file);
+  if('BarcodeDetector' in window){
+    try{const r=await new BarcodeDetector().detect(bmp);if(r.length)return r[0].rawValue}catch(e){}
+  }
+  const sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));
+  const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+  const x=c.getContext('2d');x.drawImage(bmp,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height);
+  const code=jsQR(d.data,d.width,d.height,{inversionAttempts:'attemptBoth'});
+  return code?code.data:'';
+}
+$('scanPhoto').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;const m=$('scanMsg');
+  try{const code=await decodePhoto(f);
+    if(!code){flash(m,'No barcode or QR code found in that photo. Try again closer and flat-on, or type the ID.',false);toast('No code found in photo',false)}
+    else{$('scanId').value=code;await handleCode(code)}
+  }catch(err){flash(m,'Could not read that photo.',false)}
+  e.target.value='';
+});
+
+/* add + seed */
+$('add').addEventListener('click',async()=>{
+  const id=cleanId($('nId').value),m=$('addMsg');
+  const l=num($('nLen').value),w=num($('nWid').value);
+  if(!id){flash(m,'Enter an ID',false);return}
+  if(units.has(id)){flash(m,id+' already exists',false);return}
+  if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter a length (max 20 m) and width (max 6 m)',false);return}
+  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',len:l,wid:w,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+  await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
+  flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';select(id,true);
+});
+$('seed').addEventListener('click',async()=>{
+  const find=n=>PLACES.find(p=>p[0]===n);const S=n=>({name:n+' site',lat:find(n)[1],lon:find(n)[2]});
+  const sizes=[[6,3],[8,3],[6,3],[10,3.2],[6,3],[8,3],[6,3],[7,3],[9,3],[6,3],[8,3],[6,2.5]];
+  const spec=[
+    {st:'started',pos:{x:-25,z:2,rot:0}},{st:'started',pos:{x:-15,z:2,rot:0}},{st:'started',pos:{x:-3,z:2,rot:0}},{st:'built',pos:{x:10,z:-3,rot:0}},
+    {st:'shipped',d:S('Manchester')},{st:'shipped',d:S('Leeds')},
+    {st:'on_site',d:S('London')},{st:'complete',d:S('Cardiff')},{st:'complete',d:S('Glasgow')},
+    {st:'not_started'},{st:'not_started'},{st:'not_started'}];
+  for(let i=0;i<12;i++){
+    const id='PR-'+String(i+1).padStart(3,'0'),s=spec[i];
+    const when=new Date(Date.now()-(12-i)*3600e3).toISOString();
+    await saveUnit({id,name:'Plantroom '+(i+1),job:'J-'+(2201+i),status:s.st,len:sizes[i][0],wid:sizes[i][1],pos:s.pos||null,
+      dest:s.d||null,completed:s.st==='complete'?Object.assign({at:when},s.d):null,arrived:s.st==='on_site'?Object.assign({at:when},s.d):null,updatedAt:when,updatedBy:'sample data'});
+  }
+  await logEvent({unit:'PR-001',name:'Plantroom 1',from:'',to:'started',site:'',by:'sample data',at:nowIso(),note:'sample data loaded'});
+});
+
+/* ---------- shared store ---------- */
+function attachDb(d){
+  db=d;const timer=setTimeout(()=>setSync('Shared store not responding','warn'),10000);
+  d.collection('plantrooms').onSnapshot(snap=>{
+    clearTimeout(timer);const m=new Map();
+    snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)m.set(v.id,norm(v))});
+    units=m;if(selected&&!units.has(selected))selected=null;
+    if(pendingScan){const c=pendingScan;if(findUnit(c)||Date.now()-pendingT>8000){pendingScan=null;askScan(c)}}
+    setSync(snap.metadata&&snap.metadata.fromCache?'Connecting…':'Live – shared with everyone','live');refresh();
+  },err=>setSync('Shared store error ('+(err&&err.code)+')','warn'));
+  try{d.collection('settings').doc('app').onSnapshot(x=>{const v=x.exists?x.data():null;appUrl=(v&&v.url)||DEFAULT_APP_URL;if(document.activeElement!==$('appUrl'))$('appUrl').value=appUrl;if(selected)refresh()},()=>{});}catch(e){}
+  d.collection('events').orderBy('at','desc').limit(600).onSnapshot(snap=>{events=snap.docs.map(x=>x.data());renderLog();if(selected&&units.get(selected))renderHist(units.get(selected))},()=>{});
+}
+(async function init(){
+  refresh();renderLog();
+  try{
+    if(typeof claude!=='undefined'&&claude.use){const d=await claude.use('db');if(d)attachDb(d);else setSync('Local only (sign in to share)','warn')}
+  }catch(e){setSync('Local only (not shared)','warn')}
+})();
+})();
+</script>
+</body>
+</html>
