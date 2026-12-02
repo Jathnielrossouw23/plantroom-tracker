@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upload warehouse model</title>
+<style>body{font:16px system-ui;max-width:520px;margin:40px auto;padding:0 16px}input,button{font:inherit;padding:10px;margin:6px 0;width:100%;box-sizing:border-box}button{background:#1d4ed8;color:#fff;border:0;border-radius:8px}</style></head><body>
+<h2>Upload warehouse model</h2>
+<p>Choose <b>warehouse.b64.txt</b> and enter the admin key. This is needed once.</p>
+<input id="k" type="password" placeholder="Admin key">
+<input id="f" type="file" accept=".txt">
+<button id="go">Upload</button>
+<p id="m"></p>
+<script>
+document.getElementById('go').onclick=async()=>{
+  const m=document.getElementById('m'),f=document.getElementById('f').files[0],k=document.getElementById('k').value.trim();
+  if(!f||!k){m.textContent='Choose the file and enter the key.';return}
+  m.textContent='Uploading…';
+  try{const t=await f.text();const r=await fetch('/admin/model',{method:'PUT',headers:{'x-admin':k,'content-type':'text/plain'},body:t});m.textContent=r.ok?'Done: '+await r.text()+'. Open the tracker now.':'Failed ('+r.status+'): '+await r.text()}
+  catch(e){m.textContent='Failed: '+e.message}
+};
+</script></body></html>
