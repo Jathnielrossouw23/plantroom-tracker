@@ -116,7 +116,6 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         <button id="tRoof" aria-pressed="true">Roof</button>
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="true">Labels</button>
-        <button id="tScene" aria-pressed="false">Scenery</button>
         <button id="tZone" aria-pressed="true">Build area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
@@ -535,6 +534,13 @@ const SCN={
  coes:{clumps:5,scatter:14,pine:.1,hedge:.4,carFill:.9,rows2:1,neigh:3,fields:4,people:4,yard:'#aaa9a5',belt:1,beltN:0.5,houses:1}
 };
 function buildScenery(d){
+  clearScenery();walkers.length=0;
+  const fw=FLOOR.x1-FLOOR.x0,fd=FLOOR.z1-FLOOR.z0;
+  const span=Math.max(fw,fd)*0.85+30;
+  sun.position.set(span*0.5,span*0.9,span*0.35);sun.target.position.set(0,0,(FLOOR.z0+FLOOR.z1)/2-10);sun.target.updateMatrixWorld();
+  const sc2=sun.shadow.camera;sc2.left=-span;sc2.right=span;sc2.top=span;sc2.bottom=-span;sc2.near=1;sc2.far=span*3;sc2.updateProjectionMatrix();
+}
+function buildSceneryUnused(d){
   clearScenery();
   const R=rng(d.k),g=occGrid(d.k),S=SCN[d.k]||SCN.mallusk;
   const cx=0,fw=FLOOR.x1-FLOOR.x0,fd=FLOOR.z1-FLOOR.z0;
@@ -879,7 +885,7 @@ toggle($('tWalls'),on=>layers.walls.forEach(o=>o.visible=on));
 toggle($('tLabels'),on=>{labelsOn=on});
 const groundMap=ground.material.map;
 function setScenery(on){sceneryGroup.visible=on;ground.material.map=on?groundMap:null;ground.material.color.set(on?0xffffff:0xe3e7ec);ground.material.needsUpdate=true}
-toggle($('tScene'),setScenery);setScenery(false);
+setScenery(false);
 toggle($('tZone'),on=>{zoneGroup.visible=on});
 $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null});
 
