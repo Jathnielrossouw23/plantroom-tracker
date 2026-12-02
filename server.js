@@ -12,7 +12,7 @@ setInterval(()=>{for(const r of clients)r.write(': keep\n\n')},25000);
 
 app.get('/healthz',(q,r)=>r.send('ok'));
 process.on('unhandledRejection',e=>console.log('unhandled',e&&e.code));
-app.get('/go/:id',(req,res)=>res.redirect('/'+(req.query.k?'?k='+encodeURIComponent(req.query.k):'')+'#go-'+encodeURIComponent(req.params.id)));
+app.get('/go/:id',(req,res)=>res.sendFile(path.join(__dirname,'public','scan.html')));   // tiny page a phone camera opens
 app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));   // page + map (no model, no data)
 
 // models (kept out of git; uploaded once per site with the admin key)
@@ -55,6 +55,60 @@ app.post('/api/col/:col',guard,async(req,res)=>{
 app.delete('/api/col/:col/:id',guard,async(req,res)=>{
   await pool.query('delete from docs where col=$1 and id=$2',[req.params.col,req.params.id]);
   ping(req.params.col);res.json({ok:true});
+});
+
+// phone scan: advance one plantroom to its next stage on the server, so no dashboard has to be open
+const NEXT={not_started:'started',started:'built',built:'shipped',shipped:'on_site',on_site:'complete'};
+const LABEL={not_started:'Not started',started:'Started',built:'Built',shipped:'Shipped',on_site:'On site',complete:'In place'};
+const LEGACY={in_warehouse:'started',delivered:'complete'};
+const placeCandidates=name=>{
+  const n=String(name||'').replace(/\bplant\s*rooms?\b/ig,'').replace(/[-–_,]+/g,' ').replace(/\s+/g,' ').trim();
+  const w=n.split(' ').filter(Boolean),out=[];for(let i=w.length;i>=1;i--)out.push(w.slice(0,i).join(' '));
+  return out.filter(x=>x.length>2).slice(0,4);
+};
+async function geo(q){
+  return cached('geo:'+q.toLowerCase(),async()=>{
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=gb,ie&q='+encodeURIComponent(q),{headers:{'user-agent':UA}});
+    const a=await r.json();return a&&a[0]?{lat:+a[0].lat,lon:+a[0].lon,label:a[0].display_name}:null;
+  });
+}
+app.post('/api/scan/:id',guard,async(req,res)=>{
+  try{
+    const id=String(req.params.id||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
+    const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
+    if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
+    const u=r.rows[0].data,from=LEGACY[u.status]||u.status||'not_started',nx=NEXT[from];
+    const body=req.body||{};
+    if(!nx)return res.json({ok:true,done:true,id,name:u.name||'',to:from,label:LABEL[from],msg:id+' is already in place'});
+    if(u.updatedAt&&Date.now()-new Date(u.updatedAt).getTime()<8000&&u.updatedBy==='phone scan')
+      return res.json({ok:true,repeat:true,id,name:u.name||'',to:from,label:LABEL[from],msg:id+' was just updated'});
+    const g=body.gps&&isFinite(body.gps.lat)&&isFinite(body.gps.lon)?body.gps:null;
+    if((nx==='on_site'||nx==='complete')&&!g&&!body.noGps)return res.json({ok:true,needGps:true,id,name:u.name||'',to:nx,label:LABEL[nx]});
+    const now=new Date().toISOString(),next=Object.assign({},u,{status:nx,updatedAt:now,updatedBy:'phone scan'});
+    let siteName='',lat=null,lon=null;
+    if(nx==='started'||nx==='built'){if(nx==='started')next.pos=null;next.completed=null;next.arrived=null}
+    else next.pos=null;
+    if(nx==='shipped'){
+      let d=u.dest&&isFinite(u.dest.lat)?u.dest:null;
+      if(!d)for(const c of placeCandidates(u.name||u.id)){const x=await geo(c).catch(()=>null);if(x){d={name:c,lat:x.lat,lon:x.lon,guessed:true,label:x.label};break}}
+      if(d){next.dest=d;siteName=d.name;lat=d.lat;lon=d.lon}
+      next.completed=null;next.arrived=null;
+    }
+    if(nx==='on_site'||nx==='complete'){
+      const m=u.dest||{};
+      const name=(nx==='complete'&&u.arrived&&u.arrived.name)||(u.dest&&u.dest.name)||(g?'Scanned location':'Location not captured');
+      lat=g?g.lat:(isFinite(m.lat)?m.lat:null);lon=g?g.lon:(isFinite(m.lon)?m.lon:null);
+      if(lat!==null&&!next.dest)next.dest={name,lat,lon};
+      const rec={name,lat,lon,at:now,fromGps:!!g,acc:g&&g.acc?g.acc:null};
+      if(nx==='on_site'){next.arrived=rec;next.completed=null}else{next.completed=rec;next.arrived=u.arrived||null}
+      siteName=name+(g?' (GPS)':'');
+    }
+    await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
+    await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),
+      {unit:id,name:u.name||'',from:u.status,to:nx,site:siteName,lat,lon,gps:!!g,by:'phone scan',at:now,note:'scanned'}]);
+    ping('plantrooms');ping('events');
+    res.json({ok:true,id,name:u.name||'',from,to:nx,label:LABEL[nx],site:siteName});
+  }catch(e){console.log('scan',e.message);res.status(500).json({ok:false,msg:'Server error'})}
 });
 
 // geocoding + road routing (public OpenStreetMap services), cached in the database

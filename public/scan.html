@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scan</title>
+<style>
+html,body{margin:0;height:100%;font:18px system-ui,sans-serif;color:#fff}
+body{display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box;background:#334155;transition:background .3s}
+#c{max-width:520px;width:100%}
+.tick{font-size:84px;line-height:1;margin-bottom:6px}
+.id{font-size:26px;font-weight:700;opacity:.95;word-break:break-word}
+.name{font-size:17px;opacity:.85;margin:2px 0 18px}
+.state{font-size:15px;letter-spacing:.12em;text-transform:uppercase;opacity:.85}
+.status{font-size:clamp(44px,15vw,88px);font-weight:800;line-height:1.05;margin:6px 0 14px}
+.site{font-size:18px;opacity:.9;margin-bottom:10px}
+.steps{display:flex;gap:6px;margin:22px auto 0;max-width:420px}
+.steps i{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.3)}
+.steps i.on{background:#fff}
+.lbls{display:flex;gap:6px;max-width:420px;margin:6px auto 0;font-size:11px;opacity:.85}
+.lbls span{flex:1}
+a{color:#fff;opacity:.85;display:inline-block;margin-top:28px;font-size:15px}
+</style></head><body><div id="c"><div class="tick">…</div><div class="status" style="font-size:40px">Updating</div></div>
+<script>
+(function(){
+var c=document.getElementById('c');
+var id=decodeURIComponent((location.pathname.split('/').pop()||'')),k=new URLSearchParams(location.search).get('k')||'';
+var ORDER=['not_started','started','built','shipped','on_site','complete'];
+var LAB={not_started:'Not started',started:'Started',built:'Built',shipped:'Shipped',on_site:'On site',complete:'In place'};
+var COL={not_started:'#475569',started:'#d97706',built:'#0d9488',shipped:'#2563eb',on_site:'#7c3aed',complete:'#16a34a'};
+function mk(cls,txt){var d=document.createElement('div');d.className=cls;d.textContent=txt;return d}
+function show(bg,icon,idText,name,state,status,site,stage){
+  document.body.style.background=bg;c.innerHTML='';
+  c.appendChild(mk('tick',icon));c.appendChild(mk('id',idText));if(name)c.appendChild(mk('name',name));
+  if(state)c.appendChild(mk('state',state));c.appendChild(mk('status',status));if(site)c.appendChild(mk('site',site));
+  if(stage){var n=ORDER.indexOf(stage),s=document.createElement('div');s.className='steps';ORDER.forEach(function(_,i){var e=document.createElement('i');if(i<=n)e.className='on';s.appendChild(e)});c.appendChild(s);
+    var l=document.createElement('div');l.className='lbls';ORDER.forEach(function(o){var e=document.createElement('span');e.textContent=LAB[o];l.appendChild(e)});c.appendChild(l)}
+  var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
+function post(body){return fetch('/api/scan/'+encodeURIComponent(id),{method:'POST',headers:{'content-type':'application/json','x-key':k},body:JSON.stringify(body||{})}).then(function(r){return r.json().then(function(j){j._s=r.status;return j})})}
+function finish(j){
+  if(!j.ok){show('#991b1b','✕',id,'',j._s===401?'':'Not updated',j._s===401?'Link not valid':(j.msg||'Try again'));return}
+  var st=j.to;
+  if(j.done)show(COL.complete,'✓',id,j.name,'Already','In place','',st);
+  else if(j.repeat)show(COL[st]||'#334155','✓',id,j.name,'Just updated',j.label,'',st);
+  else show(COL[st]||'#334155','✓',id,j.name,'Now',j.label,j.site||'',st);
+}
+function getGps(){return new Promise(function(res){
+  if(!navigator.geolocation)return res(null);
+  navigator.geolocation.getCurrentPosition(function(p){res({lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy)})},function(){res(null)},{enableHighAccuracy:true,timeout:7000,maximumAge:30000});
+})}
+post({}).then(function(j){
+  if(j.ok&&j.needGps){c.querySelector('.status').textContent='Getting location…';return getGps().then(function(g){return post(g?{gps:g}:{noGps:true})}).then(finish)}
+  finish(j);
+}).catch(function(){show('#991b1b','✕',id,'','','No connection','Check signal and scan again')});
+})();
+</script></body></html>

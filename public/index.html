@@ -780,11 +780,12 @@ function paintWhBox(){
     whBuilt=true;b.textContent='';
     const t=el('div',null);t.id='whLabel';t.style.fontWeight='600';b.appendChild(t);
     const row=el('div',null);row.style.cssText='display:flex;gap:6px;margin-top:6px';
-    const inp=el('input');inp.type='text';inp.placeholder='Start point address or postcode';inp.style.flex='1';
+    const inp=el('input');inp.type='text';inp.placeholder='Start point: address, postcode or lat, lon';inp.style.flex='1';
     const btn=el('button','btn sm','Set');
     const go=async()=>{
       const q=inp.value.trim();if(!q)return;btn.textContent='…';
-      const g=await geocode(q);btn.textContent='Set';
+      const cm=q.match(/^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+      const g=cm?{lat:+cm[1],lon:+cm[2]}:await geocode(q);btn.textContent='Set';
       if(!g){toast('Could not find "'+q+'"',false);return}
       warehouse=whs[SITE]={lat:g.lat,lon:g.lon,label:q,manual:true};routes.clear();saveSettings();paintWhBox();drawMap();toast('Warehouse set',true);inp.value='';
     };
@@ -866,7 +867,7 @@ function showPop(p){
 }
 (function mapInput(){
   const m=$('map');let drag=null,moved=0;
-  m.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,.pop'))return;drag={x:e.clientX,y:e.clientY};moved=0;m.setPointerCapture&&m.setPointerCapture(e.pointerId)});
+  m.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,.pop,#whBox'))return;drag={x:e.clientX,y:e.clientY};moved=0;m.setPointerCapture&&m.setPointerCapture(e.pointerId)});
   m.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved+=Math.abs(dx)+Math.abs(dy);mv.ox+=dx;mv.oy+=dy;drag={x:e.clientX,y:e.clientY};drawMap()});
   m.addEventListener('pointerup',e=>{
     const was=drag;drag=null;
@@ -1104,6 +1105,22 @@ $('seed').addEventListener('click',async()=>{
   await logEvent({unit:'PR-001',name:'Plantroom 1',from:'',to:'started',site:'',by:'sample data',at:nowIso(),note:'sample data loaded'});
 });
 
+/* units moved by a phone scan on the server: lock their floor spot / work out their destination when a dashboard sees them */
+let recBusy=false;
+async function reconcile(){
+  if(recBusy||!db)return;recBusy=true;
+  try{
+    for(const u of [...units.values()]){
+      if((u.status==='started'||u.status==='built')&&!u.pos){
+        const s=layout().slots.get(u.id);
+        if(s&&!s.nofit&&!checkSpot(u,s.x,s.z,s.rot?1:0))await saveUnit(Object.assign({},u,{pos:{x:Math.round(s.x*100)/100,z:Math.round(s.z*100)/100,rot:s.rot?1:0}}));
+      }else if(u.status==='shipped'&&!(u.dest&&isFinite(u.dest.lat))&&window.__guessDest){
+        const g=await window.__guessDest(u);if(g)await saveUnit(Object.assign({},units.get(u.id)||u,{dest:{name:g.name,lat:g.lat,lon:g.lon,guessed:true,label:g.label}}));
+      }
+    }
+  }catch(e){}finally{recBusy=false}
+}
+
 /* ---------- sites (tabs) ---------- */
 function renderSiteTabs(){
   const n=$('siteTabs');if(!n)return;n.textContent='';
@@ -1138,7 +1155,7 @@ function attachDb(d){
     snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)m.set(v.id,norm(v))});
     allUnits=m;units=new Map([...m].filter(([k,u])=>siteOf(u)===SITE));if(selected&&!units.has(selected))selected=null;
     if(pendingScan){const c=pendingScan;if(findUnit(c)||Date.now()-pendingT>8000){pendingScan=null;askScan(c)}}
-    setSync(snap.metadata&&snap.metadata.fromCache?'Connecting…':'Live – shared with everyone','live');refresh();
+    setSync(snap.metadata&&snap.metadata.fromCache?'Connecting…':'Live – shared with everyone','live');refresh();reconcile();
   },err=>setSync('Shared store error ('+(err&&err.code)+')','warn'));
   try{d.collection('settings').doc('app').onSnapshot(x=>{const v=x.exists?x.data():null;appUrl=(v&&v.url)||DEFAULT_APP_URL;if(window.__applySettings)window.__applySettings(v);if(document.activeElement!==$('appUrl'))$('appUrl').value=appUrl;if(selected)refresh()},()=>{});}catch(e){}
   d.collection('events').orderBy('at','desc').limit(600).onSnapshot(snap=>{events=snap.docs.map(x=>x.data());renderLog();if(selected&&units.get(selected))renderHist(units.get(selected))},()=>{});
