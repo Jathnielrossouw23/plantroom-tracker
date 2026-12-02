@@ -11,6 +11,7 @@ const ping=col=>{for(const r of clients)r.write('data: '+JSON.stringify({col})+'
 setInterval(()=>{for(const r of clients)r.write(': keep\n\n')},25000);
 
 app.get('/healthz',(q,r)=>r.send('ok'));
+process.on('unhandledRejection',e=>console.log('unhandled',e&&e.code));
 app.get('/go/:id',(req,res)=>res.redirect('/'+(req.query.k?'?k='+encodeURIComponent(req.query.k):'')+'#go-'+encodeURIComponent(req.params.id)));
 app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));   // page + map (no model, no data)
 
@@ -46,7 +47,10 @@ app.delete('/api/col/:col/:id',guard,async(req,res)=>{
   ping(req.params.col);res.json({ok:true});
 });
 app.use((e,q,r,n)=>{console.error(e);r.status(500).json({error:'server error'})});
+app.listen(process.env.PORT||3000,()=>console.log('listening'));
 (async()=>{
-  await pool.query('create table if not exists docs(col text not null,id text not null,data jsonb not null,primary key(col,id))');
-  app.listen(process.env.PORT||3000,()=>console.log('listening'));
+  for(let i=0;i<60;i++){
+    try{await pool.query('create table if not exists docs(col text not null,id text not null,data jsonb not null,primary key(col,id))');console.log('db ready');return}
+    catch(e){console.log('db not ready yet: '+e.code);await new Promise(r=>setTimeout(r,5000))}
+  }
 })();
