@@ -116,7 +116,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         <button id="tRoof" aria-pressed="true">Roof</button>
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="true">Labels</button>
-        <button id="tScene" aria-pressed="true">Scenery</button>
+        <button id="tScene" aria-pressed="false">Scenery</button>
         <button id="tZone" aria-pressed="true">Build area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
@@ -877,7 +877,9 @@ $('tPdf').addEventListener('click',()=>{try{exportPlanPdf()}catch(e){toast('PDF 
 toggle($('tRoof'),on=>layers.roof.forEach(o=>o.visible=on));
 toggle($('tWalls'),on=>layers.walls.forEach(o=>o.visible=on));
 toggle($('tLabels'),on=>{labelsOn=on});
-toggle($('tScene'),on=>{sceneryGroup.visible=on});
+const groundMap=ground.material.map;
+function setScenery(on){sceneryGroup.visible=on;ground.material.map=on?groundMap:null;ground.material.color.set(on?0xffffff:0xe3e7ec);ground.material.needsUpdate=true}
+toggle($('tScene'),setScenery);setScenery(false);
 toggle($('tZone'),on=>{zoneGroup.visible=on});
 $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null});
 
