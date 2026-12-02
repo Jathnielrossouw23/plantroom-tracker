@@ -11,6 +11,7 @@ document.getElementById('go').onclick=async()=>{
   const m=document.getElementById('m'),files=[...document.getElementById('f').files],k=document.getElementById('k').value.trim();
   m.textContent='';if(!files.length||!k){m.textContent='Choose the files and enter the key.';return}
   for(const f of files){
+    if(!/\.b64\.txt$/i.test(f.name)){const x=document.createElement('li');x.textContent=f.name+': skipped. Choose the .b64.txt files, not the .fbx originals.';m.appendChild(x);continue}
     const name=f.name.replace(/\.b64\.txt$|\.txt$/,'').toLowerCase();
     const li=document.createElement('li');li.textContent=f.name+': uploading…';m.appendChild(li);
     try{const t=await f.text();const r=await fetch('/admin/model/'+encodeURIComponent(name),{method:'PUT',headers:{'x-admin':k,'content-type':'text/plain'},body:t});li.textContent=f.name+': '+(r.ok?'done':'failed ('+r.status+') '+await r.text())}
