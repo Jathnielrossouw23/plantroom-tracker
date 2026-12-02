@@ -306,11 +306,11 @@ const SITES=[
   floor:{x0:-47.9,x1:47.9,z0:-10.0,z1:9.5},
   obst:[[-41.5,-38.9,-2.4,9.4,'Pallet racks'],[-35.4,-33.7,-5.2,9.4,'Pallet racks'],[-48,-42.5,0.3,9.6,'Partitioned rooms (west end)'],[-34.2,48,-10.1,-8.4,'Blue walkway'],[44.3,48,-10.1,9.6,'East walkway / stairs']],
   doors:[[-47.4,-42.7],[-29.9,-18.1],[6.1,11.9]]},
- {k:'banbridge',tab:'Banbridge',title:'Banbridge – 19a Scarva Road Industrial Estate',pfx:'BAN-',addr:'Scarva Road Industrial Estate, Banbridge',pc:'BT32 3QD',floor:{x0:-12.4,x1:12.4,z0:-42.4,z1:42.4}},
- {k:'scarva1',tab:'Scarva',title:'Scarva – 20 Old Mill Road, Craigavon',pfx:'SCA-',addr:'Old Mill Road, Scarva, Craigavon',pc:'BT63 6NL',floor:{x0:-50.3,x1:50.3,z0:-47.5,z1:47.5}},
- {k:'scarva2',tab:'2nd Scarva',title:'2nd Scarva – 29 Old Mill Road',pfx:'SC2-',addr:'Old Mill Road, Scarva, Craigavon',pc:'BT63 6NL',floor:{x0:-15.8,x1:15.8,z0:-30.1,z1:30.1}},
- {k:'gilford',tab:'Gilford',title:'Gilford – 17 Loughbrickland Road',pfx:'GIL-',addr:'Loughbrickland Road, Gilford',pc:'BT63 6BJ',floor:{x0:-11.8,x1:11.8,z0:-27.2,z1:27.2}},
- {k:'coes',tab:'Dundalk',title:'Dundalk (M&A) – Coes Road Business Park',pfx:'DUN-',addr:'Coes Road Business Park, Dundalk',pc:'A91 CFY5',floor:{x0:-58.5,x1:58.5,z0:-47.9,z1:47.9}},
+ {k:'banbridge',tab:'Banbridge',title:'Banbridge – 19a Scarva Road Industrial Estate',pfx:'BAN-',addr:'Scarva Road Industrial Estate, Banbridge',pc:'BT32 3QD',lat:54.3509125,lon:-6.2947762,floor:{x0:-12.4,x1:12.4,z0:-42.4,z1:42.4}},
+ {k:'scarva1',tab:'Scarva',title:'Scarva – 20 Old Mill Road, Craigavon',pfx:'SCA-',addr:'Old Mill Road, Scarva, Craigavon',pc:'BT63 6NL',lat:54.3256542,lon:-6.356138,floor:{x0:-50.3,x1:50.3,z0:-47.5,z1:47.5}},
+ {k:'scarva2',tab:'2nd Scarva',title:'2nd Scarva – 29 Old Mill Road',pfx:'SC2-',addr:'Old Mill Road, Scarva, Craigavon',pc:'BT63 6NL',lat:54.3258,lon:-6.3561,floor:{x0:-15.8,x1:15.8,z0:-30.1,z1:30.1}},
+ {k:'gilford',tab:'Gilford',title:'Gilford – 17 Loughbrickland Road',pfx:'GIL-',addr:'Loughbrickland Road, Gilford',pc:'BT63 6BJ',lat:54.3613504,lon:-6.3495284,floor:{x0:-11.8,x1:11.8,z0:-27.2,z1:27.2}},
+ {k:'coes',tab:'Dundalk',title:'Dundalk (M&A) – Coes Road Business Park',pfx:'DUN-',addr:'Coes Road Business Park, Dundalk',pc:'A91 CFY5',lat:53.9995352,lon:-6.3765437,floor:{x0:-58.5,x1:58.5,z0:-47.9,z1:47.9}},
 ];
 let SITE='mallusk',siteReady=false,allUnits=new Map();
 const siteOf=u=>(u&&u.site)||'mallusk';
@@ -786,7 +786,7 @@ function paintWhBox(){
       const q=inp.value.trim();if(!q)return;btn.textContent='…';
       const g=await geocode(q);btn.textContent='Set';
       if(!g){toast('Could not find "'+q+'"',false);return}
-      warehouse=whs[SITE]={lat:g.lat,lon:g.lon,label:q};routes.clear();saveSettings();paintWhBox();drawMap();toast('Warehouse set',true);inp.value='';
+      warehouse=whs[SITE]={lat:g.lat,lon:g.lon,label:q,manual:true};routes.clear();saveSettings();paintWhBox();drawMap();toast('Warehouse set',true);inp.value='';
     };
     btn.addEventListener('click',go);inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
     row.append(inp,btn);b.appendChild(row);
@@ -796,7 +796,7 @@ function paintWhBox(){
 window.__guessDest=guessDest;window.__getWh=()=>warehouse;
 let whs={};
 function pickWarehouse(){
-  const d=SITE_DEF();const w=whs[SITE]||(d.lat?{lat:d.lat,lon:d.lon,label:d.title}:null);
+  const d=SITE_DEF();const w=(whs[SITE]&&whs[SITE].manual)?whs[SITE]:(d.lat?{lat:d.lat,lon:d.lon,label:d.title}:null);
   warehouse=w;routes.clear();paintWhBox();if(tab==='map')drawMap();
   if(!w){const site=SITE;(async()=>{let g=await geocode(d.title.replace(/^[^–]*– /,'')+', '+d.pc).catch(()=>null);if(!g)g=await geocode(d.pc).catch(()=>null);
     if(g&&site===SITE&&!whs[site]){whs[site]={lat:g.lat,lon:g.lon,label:d.title};warehouse=whs[site];routes.clear();paintWhBox();if(tab==='map')drawMap();saveSettings()}})()}
