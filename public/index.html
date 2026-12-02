@@ -531,7 +531,7 @@ const SCN={
  banbridge:{clumps:4,scatter:14,pine:.2,hedge:.5,carFill:.95,rows2:1,neigh:4,fields:6,people:3,yard:'#a8a69b',belt:1,beltN:0.55},
  scarva1:{clumps:8,scatter:30,pine:.2,hedge:.9,carFill:.95,rows2:1,neigh:3,fields:6,people:3,yard:'#a5a39b',belt:1,beltN:0.6,houses:1},
  scarva2:{clumps:12,scatter:30,pine:.1,hedge:1,carFill:.45,rows2:0,neigh:2,fields:7,people:3,yard:'#b0ada3',belt:1,beltN:0.5},
- gilford:{clumps:17,scatter:52,pine:.4,hedge:.6,carFill:.35,rows2:0,neigh:0,fields:8,people:2,grass:'#688556'},
+ gilford:{clumps:2,scatter:8,pine:.2,hedge:.8,carFill:.3,rows2:0,neigh:2,fields:11,people:2,yard:'#a9a79f'},
  coes:{clumps:4,scatter:10,pine:.15,hedge:.45,carFill:.88,rows2:1,neigh:7,fields:0,people:4,grass:'#78855f'}
 };
 function buildScenery(d){
@@ -541,7 +541,7 @@ function buildScenery(d){
   const PAD={x0:FLOOR.x0-14,x1:FLOOR.x1+14,z0:FLOOR.z0-52,z1:FLOOR.z1+14};
   const inRect=(x,z,r,m)=>x>r.x0-m&&x<r.x1+m&&z>r.z0-m&&z<r.z1+m;
   const free=(x,z,r)=>!occAt(g,x,z)&&!occAt(g,x+r,z)&&!occAt(g,x-r,z)&&!occAt(g,x,z+r)&&!occAt(g,x,z-r);
-  const onRoad=(x,z)=>z<PAD.z0+4&&Math.abs(x)<9;
+  const onRoad=(x,z)=>z<PAD.z0+4&&Math.abs(x)<14;
   const add=o=>{sceneryGroup.add(o);return o};
   // yard (tarmac) + road
   const pad=new THREE.Mesh(new THREE.PlaneGeometry(PAD.x1-PAD.x0,PAD.z1-PAD.z0),new THREE.MeshStandardMaterial({color:0xffffff,map:noiseTex(S.yard||'#8d939a',22,Math.max(4,Math.round((PAD.x1-PAD.x0)/18)),900,0.6,3),roughness:0.95,metalness:0}));pad.rotation.x=-Math.PI/2;pad.position.set((PAD.x0+PAD.x1)/2,-0.12,(PAD.z0+PAD.z1)/2);pad.receiveShadow=true;add(pad);
