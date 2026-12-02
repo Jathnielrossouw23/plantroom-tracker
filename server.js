@@ -46,6 +46,39 @@ app.delete('/api/col/:col/:id',guard,async(req,res)=>{
   await pool.query('delete from docs where col=$1 and id=$2',[req.params.col,req.params.id]);
   ping(req.params.col);res.json({ok:true});
 });
+
+// geocoding + road routing (public OpenStreetMap services), cached in the database
+const UA='7EW-plantroom-tracker/1.0';
+async function cached(key,fn){
+  const r=await pool.query("select data from docs where col='_cache' and id=$1",[key]);
+  if(r.rows.length)return r.rows[0].data;
+  const v=await fn();
+  if(v)await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
+  return v;
+}
+app.get('/api/geocode',guard,async(req,res)=>{
+  const q=String(req.query.q||'').trim().slice(0,200);if(!q)return res.json(null);
+  try{
+    const v=await cached('geo:'+q.toLowerCase(),async()=>{
+      const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=gb,ie&q='+encodeURIComponent(q),{headers:{'user-agent':UA}});
+      const a=await r.json();return a&&a[0]?{lat:+a[0].lat,lon:+a[0].lon,label:a[0].display_name}:null;
+    });
+    res.json(v);
+  }catch(e){console.log('geocode',e.message);res.json(null)}
+});
+app.get('/api/route',guard,async(req,res)=>{
+  const f=String(req.query.from||'').split(',').map(Number),t=String(req.query.to||'').split(',').map(Number);
+  if(f.length!==2||t.length!==2||[...f,...t].some(x=>!isFinite(x)))return res.json(null);
+  const key='route:'+[...f,...t].map(x=>x.toFixed(4)).join(',');
+  try{
+    const v=await cached(key,async()=>{
+      const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+f[1]+','+f[0]+';'+t[1]+','+t[0]+'?overview=simplified&geometries=geojson',{headers:{'user-agent':UA}});
+      const j=await r.json();const rt=j&&j.routes&&j.routes[0];
+      return rt?{distance:rt.distance,duration:rt.duration,coords:rt.geometry.coordinates}:null;
+    });
+    res.json(v);
+  }catch(e){console.log('route',e.message);res.json(null)}
+});
 app.use((e,q,r,n)=>{console.error(e);r.status(500).json({error:'server error'})});
 app.listen(process.env.PORT||3000,()=>console.log('listening'));
 (async()=>{
