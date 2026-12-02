@@ -15,15 +15,25 @@ process.on('unhandledRejection',e=>console.log('unhandled',e&&e.code));
 app.get('/go/:id',(req,res)=>res.redirect('/'+(req.query.k?'?k='+encodeURIComponent(req.query.k):'')+'#go-'+encodeURIComponent(req.params.id)));
 app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));   // page + map (no model, no data)
 
-// model (kept out of git; uploaded once with the admin key)
-app.get('/warehouse.b64.txt',guard,async(req,res)=>{
-  const r=await pool.query("select data from docs where col='_assets' and id='model'");
+// models (kept out of git; uploaded once per site with the admin key)
+const SITE_KEYS=['mallusk','banbridge','scarva1','scarva2','gilford','coes'];
+app.get('/model/:name.b64.txt',guard,async(req,res)=>{
+  const n=req.params.name;if(!SITE_KEYS.includes(n))return res.status(404).send('unknown site');
+  let r=await pool.query("select data from docs where col='_assets' and id=$1",['model-'+n]);
+  if(!r.rows.length&&n==='mallusk')r=await pool.query("select data from docs where col='_assets' and id='model'");
   if(!r.rows.length)return res.status(404).send('model not uploaded');
   res.type('text/plain').send(r.rows[0].data.b64);
 });
-app.put('/admin/model',express.text({limit:'20mb',type:'*/*'}),async(req,res)=>{
+app.get('/warehouse.b64.txt',(req,res)=>res.redirect('/model/mallusk.b64.txt'+(req.query.k?'?k='+encodeURIComponent(req.query.k):'')));
+app.put('/admin/model/:name',express.text({limit:'30mb',type:'*/*'}),async(req,res)=>{
   if(!ADMIN||req.get('x-admin')!==ADMIN)return res.status(401).send('admin key required');
-  await pool.query("insert into docs(col,id,data) values('_assets','model',$1) on conflict(col,id) do update set data=$1",[{b64:req.body}]);
+  const n=req.params.name;if(!SITE_KEYS.includes(n))return res.status(400).send('unknown site');
+  await pool.query("insert into docs(col,id,data) values('_assets',$1,$2) on conflict(col,id) do update set data=$2",['model-'+n,{b64:req.body}]);
+  res.send(n+': stored '+req.body.length+' bytes');
+});
+app.put('/admin/model',express.text({limit:'30mb',type:'*/*'}),async(req,res)=>{
+  if(!ADMIN||req.get('x-admin')!==ADMIN)return res.status(401).send('admin key required');
+  await pool.query("insert into docs(col,id,data) values('_assets','model-mallusk',$1) on conflict(col,id) do update set data=$1",[{b64:req.body}]);
   res.send('stored '+req.body.length+' bytes');
 });
 

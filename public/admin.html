@@ -1,17 +1,20 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upload warehouse model</title>
-<style>body{font:16px system-ui;max-width:520px;margin:40px auto;padding:0 16px}input,button{font:inherit;padding:10px;margin:6px 0;width:100%;box-sizing:border-box}button{background:#1d4ed8;color:#fff;border:0;border-radius:8px}</style></head><body>
-<h2>Upload warehouse model</h2>
-<p>Choose <b>warehouse.b64.txt</b> and enter the admin key. This is needed once.</p>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upload site models</title>
+<style>body{font:16px system-ui;max-width:560px;margin:40px auto;padding:0 16px}input,button{font:inherit;padding:10px;margin:6px 0;width:100%;box-sizing:border-box}button{background:#1d4ed8;color:#fff;border:0;border-radius:8px}li{margin:4px 0}</style></head><body>
+<h2>Upload site models</h2>
+<p>Enter the admin key, then choose all the <b>*.b64.txt</b> files at once (mallusk, banbridge, scarva1, scarva2, gilford, coes). The file name decides which tab it goes to. You can re-upload any one later.</p>
 <input id="k" type="password" placeholder="Admin key">
-<input id="f" type="file" accept=".txt">
+<input id="f" type="file" accept=".txt" multiple>
 <button id="go">Upload</button>
-<p id="m"></p>
+<ul id="m"></ul>
 <script>
 document.getElementById('go').onclick=async()=>{
-  const m=document.getElementById('m'),f=document.getElementById('f').files[0],k=document.getElementById('k').value.trim();
-  if(!f||!k){m.textContent='Choose the file and enter the key.';return}
-  m.textContent='Uploading…';
-  try{const t=await f.text();const r=await fetch('/admin/model',{method:'PUT',headers:{'x-admin':k,'content-type':'text/plain'},body:t});m.textContent=r.ok?'Done: '+await r.text()+'. Open the tracker now.':'Failed ('+r.status+'): '+await r.text()}
-  catch(e){m.textContent='Failed: '+e.message}
+  const m=document.getElementById('m'),files=[...document.getElementById('f').files],k=document.getElementById('k').value.trim();
+  m.textContent='';if(!files.length||!k){m.textContent='Choose the files and enter the key.';return}
+  for(const f of files){
+    const name=f.name.replace(/\.b64\.txt$|\.txt$/,'').toLowerCase();
+    const li=document.createElement('li');li.textContent=f.name+': uploading…';m.appendChild(li);
+    try{const t=await f.text();const r=await fetch('/admin/model/'+encodeURIComponent(name),{method:'PUT',headers:{'x-admin':k,'content-type':'text/plain'},body:t});li.textContent=f.name+': '+(r.ok?'done':'failed ('+r.status+') '+await r.text())}
+    catch(e){li.textContent=f.name+': failed '+e.message}
+  }
 };
 </script></body></html>

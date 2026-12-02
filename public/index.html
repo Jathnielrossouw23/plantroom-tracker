@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>7 Enterprise Way – Plantroom Tracker</title>
+<title>Plantroom Tracker</title>
 <style>
 
 :root{--bg:#f4f5f7;--card:#fff;--ink:#1c2430;--mute:#667085;--line:#e3e6ea;--ns:#8b95a1;--wh:#d97706;--dl:#16a34a;--acc:#1d4ed8}
@@ -92,13 +92,18 @@ input[type=text],select{width:100%;padding:8px 9px;border:1px solid #cfd4db;bord
 .seg4{grid-template-columns:repeat(3,1fr)}
 .b-built{background:#0d9488}.b-on_site{background:#7c3aed}
 
+nav#siteTabs{display:flex;gap:2px;overflow-x:auto;padding:6px 14px 0;background:var(--card);border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+nav#siteTabs button{flex:0 0 auto;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);font:inherit;font-size:14px;font-weight:600;padding:8px 12px;cursor:pointer;white-space:nowrap}
+nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
+
 </style>
 </head>
 <body>
 <header>
-  <div><h1>7 Enterprise Way – Plantroom Tracker</h1><div class="sub">Not started → Started → Built (in warehouse) → Shipped (truck) → On site → In place</div></div>
+  <div><h1 id="siteTitle">Plantroom Tracker</h1><div class="sub">Not started → Started → Built (in warehouse) → Shipped (truck) → On site → In place</div></div>
   <span id="sync" class="sync">Starting…</span>
 </header>
+<nav id="siteTabs" aria-label="Sites"></nav>
 <main>
   <div id="stage">
     <div id="loading">Loading warehouse model…</div>
@@ -294,15 +299,22 @@ const PLACES=[['London',51.5074,-0.1278],['Birmingham',52.4862,-1.8904],['Manche
 /* ---------- warehouse floor, taken from the model (metres, centred on the warehouse) ---------- */
 const FLOOR={x0:-47.9,x1:47.9,z0:-10.0,z1:9.5};
 const WALL_MARGIN=0.6, GAP=0.8, STEP=0.5;
-// fixed things on the floor that plantrooms can't sit on  [x0,x1,z0,z1,label]
-const OBST=[
-  [-41.5,-38.9,-2.4,9.4,'Pallet racks'],[-35.4,-33.7,-5.2,9.4,'Pallet racks'],
-  [-48,-42.5,0.3,9.6,'Partitioned rooms (west end)'],
-  [-34.2,48,-10.1,-8.4,'Blue walkway'],[44.3,48,-10.1,9.6,'East walkway / stairs'],
+const OBST=[], DOORS=[], KEEP_CLEAR=[];
+/* one tab per site: its model file, floor area (metres, centred on the building), start point for routes */
+const SITES=[
+ {k:'mallusk',tab:'Mallusk',title:'Mallusk (M&A) – 7B Enterprise Way',pfx:'',addr:'Enterprise Way, Mallusk, Newtownabbey',pc:'BT36 4EW',lat:54.6713261,lon:-5.972174,
+  floor:{x0:-47.9,x1:47.9,z0:-10.0,z1:9.5},
+  obst:[[-41.5,-38.9,-2.4,9.4,'Pallet racks'],[-35.4,-33.7,-5.2,9.4,'Pallet racks'],[-48,-42.5,0.3,9.6,'Partitioned rooms (west end)'],[-34.2,48,-10.1,-8.4,'Blue walkway'],[44.3,48,-10.1,9.6,'East walkway / stairs']],
+  doors:[[-47.4,-42.7],[-29.9,-18.1],[6.1,11.9]]},
+ {k:'banbridge',tab:'Banbridge',title:'Banbridge – 19a Scarva Road Industrial Estate',pfx:'BAN-',addr:'Scarva Road Industrial Estate, Banbridge',pc:'BT32 3QD',floor:{x0:-12.4,x1:12.4,z0:-42.4,z1:42.4}},
+ {k:'scarva1',tab:'Scarva',title:'Scarva – 20 Old Mill Road, Craigavon',pfx:'SCA-',addr:'Old Mill Road, Scarva, Craigavon',pc:'BT63 6NL',floor:{x0:-50.3,x1:50.3,z0:-47.5,z1:47.5}},
+ {k:'scarva2',tab:'2nd Scarva',title:'2nd Scarva – 29 Old Mill Road',pfx:'SC2-',addr:'Old Mill Road, Scarva, Craigavon',pc:'BT63 6NL',floor:{x0:-15.8,x1:15.8,z0:-30.1,z1:30.1}},
+ {k:'gilford',tab:'Gilford',title:'Gilford – 17 Loughbrickland Road',pfx:'GIL-',addr:'Loughbrickland Road, Gilford',pc:'BT63 6BJ',floor:{x0:-11.8,x1:11.8,z0:-27.2,z1:27.2}},
+ {k:'coes',tab:'Dundalk',title:'Dundalk (M&A) – Coes Road Business Park',pfx:'DUN-',addr:'Coes Road Business Park, Dundalk',pc:'A91 CFY5',floor:{x0:-58.5,x1:58.5,z0:-47.9,z1:47.9}},
 ];
-// in front of the roller doors: kept clear for planned units so plantrooms can get out
-const DOORS=[[-47.4,-42.7],[-29.9,-18.1],[6.1,11.9]];
-const KEEP_CLEAR=DOORS.map(d=>[d[0]-0.5,d[1]+0.5,-10.1,-5.5,'Door apron']);
+let SITE='mallusk',siteReady=false,allUnits=new Map();
+const siteOf=u=>(u&&u.site)||'mallusk';
+const SITE_DEF=()=>SITES.find(x=>x.k===SITE)||SITES[0];
 const UNIT_H=2.8;
 
 /* ---------- state + storage ---------- */
@@ -323,7 +335,8 @@ function norm(u){
   return o;
 }
 async function saveUnit(u){
-  units.set(u.id,u);
+  if(!u.site)u.site=SITE;
+  allUnits.set(u.id,u);units.set(u.id,u);
   if(db){await db.collection('plantrooms').doc(u.id).set(u)}
   refresh();
 }
@@ -333,7 +346,7 @@ async function logEvent(ev){
   renderLog();if(selected&&units.get(selected))renderHist(units.get(selected));
 }
 async function removeUnit(id){
-  units.delete(id);
+  units.delete(id);allUnits.delete(id);
   if(db){await db.collection('plantrooms').doc(id).delete()}
   if(selected===id)selected=null;
   refresh();
@@ -386,7 +399,7 @@ function layout(){
   });
   layoutCache={key,slots,nofit};return layoutCache;
 }
-function truckSlot(i){const xs=[-45,-22,9,28,44];return {x:xs[i%5],z:-17-8*Math.floor(i/5),rot:0}}
+function truckSlot(i){const W=FLOOR.x1-FLOOR.x0,cols=Math.max(2,Math.min(5,Math.floor(W/12)));return {x:-W/2+((i%cols)+0.5)*W/cols,z:FLOOR.z0-7-8*Math.floor(i/cols),rot:0}}
 
 /* ---------- where the scan happened (phone/tablet GPS, when the page is allowed to read it) ---------- */
 function getGps(){return new Promise(res=>{
@@ -461,7 +474,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xdfe6ee);
 const camera=new THREE.PerspectiveCamera(45,1,0.5,1200);
 const HOME={dir:new THREE.Vector3(0,0.78,0.62).normalize(),target:new THREE.Vector3(2,0,-6),pos:new THREE.Vector3()};
-function placeHome(){const a=Math.max(0.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));const d=Math.min(300,Math.max(100,135/(0.828*a)));HOME.pos.copy(HOME.target).addScaledVector(HOME.dir,d)}
+function placeHome(){const a=Math.max(0.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));const span=Math.max(FLOOR.x1-FLOOR.x0,(FLOOR.z1-FLOOR.z0)*1.3)*1.4;HOME.target.set(0,0,(FLOOR.z0+FLOOR.z1)/2-6);const d=Math.min(400,Math.max(45,span/(0.828*a)));HOME.pos.copy(HOME.target).addScaledVector(HOME.dir,d)}
 placeHome();camera.position.copy(HOME.pos);
 const controls=new THREE.OrbitControls(camera,canvas);
 controls.target.copy(HOME.target);controls.maxPolarAngle=Math.PI*0.49;controls.enableDamping=true;
@@ -471,22 +484,33 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshBasic
 ground.rotation.x=-Math.PI/2;ground.position.y=-0.15;scene.add(ground);
 
 const layers={roof:[],walls:[]};
-fetch('warehouse.b64.txt?k='+encodeURIComponent(window.APP_KEY||'')).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>{
-  const bin=atob(t.trim()),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
-  new THREE.GLTFLoader().parse(u8.buffer,'',gltf=>{
-    gltf.scene.traverse(o=>{
-      if(!o.isMesh)return;const n=(o.name||'').toLowerCase();
-      if(o.geometry){o.geometry=o.geometry.toNonIndexed();o.geometry.computeVertexNormals()}
-      if(n==='roof')layers.roof.push(o);
-      if(n==='walls_ext'||n==='walls_int'||n==='glazing')layers.walls.push(o);
-      if(o.material){o.material.side=THREE.DoubleSide;o.material.metalness=0.05;o.material.roughness=0.9;
-        if(n==='roof'){o.material.depthWrite=false}
-        if(n==='walls_ext'){o.material.transparent=true;o.material.opacity=0.5;o.material.depthWrite=false}
-        if(o.material.opacity<1){o.material.transparent=true;o.material.depthWrite=false}}
-    });
-    scene.add(gltf.scene);$('loading').classList.add('hide');
-  },err=>{$('loading').textContent='Could not read the warehouse model.';console.error(err)});
-}).catch(e=>{$('loading').textContent='Could not load the warehouse model ('+e.message+'). Tracking still works.';setTimeout(()=>$('loading').classList.add('hide'),2500)});
+let modelScene=null,modelTok=0;
+function loadModel(site){
+  const tok=++modelTok;
+  if(modelScene){scene.remove(modelScene);modelScene.traverse(o=>{if(o.geometry)o.geometry.dispose()});modelScene=null}
+  layers.roof=[];layers.walls=[];
+  $('loading').textContent='Loading '+site.tab+' model…';$('loading').classList.remove('hide');
+  fetch('model/'+site.k+'.b64.txt?k='+encodeURIComponent(window.APP_KEY||'')).then(r=>{if(!r.ok)throw new Error(r.status===404?'not uploaded yet':'HTTP '+r.status);return r.text()}).then(t=>{
+    if(tok!==modelTok)return;
+    const bin=atob(t.trim()),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    new THREE.GLTFLoader().parse(u8.buffer,'',gltf=>{
+      if(tok!==modelTok)return;
+      gltf.scene.traverse(o=>{
+        if(!o.isMesh)return;const n=(o.name||'').toLowerCase();
+        if(o.geometry){o.geometry=o.geometry.toNonIndexed();o.geometry.computeVertexNormals()}
+        if(n==='roof')layers.roof.push(o);
+        if(n==='walls_ext'||n==='walls_int'||n==='glazing')layers.walls.push(o);
+        if(o.material){o.material.side=THREE.DoubleSide;o.material.metalness=0.05;o.material.roughness=0.9;
+          if(n==='roof'){o.material.depthWrite=false}
+          if(n==='walls_ext'){o.material.transparent=true;o.material.opacity=0.5;o.material.depthWrite=false}
+          if(o.material.opacity<1){o.material.transparent=true;o.material.depthWrite=false}}
+      });
+      const roofOn=$('tRoof').getAttribute('aria-pressed')!=='false',wallsOn=$('tWalls').getAttribute('aria-pressed')!=='false';
+      layers.roof.forEach(o=>o.visible=roofOn);layers.walls.forEach(o=>o.visible=wallsOn);
+      modelScene=gltf.scene;scene.add(gltf.scene);$('loading').classList.add('hide');
+    },err=>{$('loading').textContent='Could not read the '+site.tab+' model.';console.error(err)});
+  }).catch(e=>{if(tok!==modelTok)return;$('loading').textContent=site.tab+' model: '+e.message+'. Tracking still works.';setTimeout(()=>{if(tok===modelTok)$('loading').classList.add('hide')},3500)});
+}
 
 function textSprite(text,o){
   o=o||{};const c=document.createElement('canvas');const s=o.size||64;const ctx=c.getContext('2d');
@@ -500,15 +524,16 @@ function textSprite(text,o){
 }
 /* build area + no-go areas drawn on the floor so you can check them against the model */
 const zoneGroup=new THREE.Group();scene.add(zoneGroup);
-(function(){
+function buildZones(){
+  while(zoneGroup.children.length){const c=zoneGroup.children[0];zoneGroup.remove(c);if(c.geometry)c.geometry.dispose()}
   const flat=(r,col,op,y)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(r[1]-r[0],r[3]-r[2]),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,side:THREE.DoubleSide}));
     m.rotation.x=-Math.PI/2;m.position.set((r[0]+r[1])/2,y,(r[2]+r[3])/2);zoneGroup.add(m);return m};
   flat([FLOOR.x0+WALL_MARGIN,FLOOR.x1-WALL_MARGIN,FLOOR.z0+WALL_MARGIN,FLOOR.z1-WALL_MARGIN],0x22c55e,0.10,0.04);
   OBST.forEach(o=>flat(o,0xef4444,0.22,0.05));
   KEEP_CLEAR.forEach(o=>flat(o,0xf59e0b,0.14,0.05));
-  const t=textSprite('PLANTROOM BUILD AREA',{size:50,fg:'#166534',bg:'rgba(220,252,231,0.9)',height:1.8});t.position.set(2,0.8,0);zoneGroup.add(t);
-  const y=textSprite('YARD / TRUCKS',{size:50,fg:'#fff',bg:'#1d4ed8',height:1.8});y.position.set(0,0.8,-30);zoneGroup.add(y);
-})();
+  const t=textSprite('PLANTROOM BUILD AREA',{size:50,fg:'#166534',bg:'rgba(220,252,231,0.9)',height:1.8});t.position.set(0,0.8,(FLOOR.z0+FLOOR.z1)/2);zoneGroup.add(t);
+  const y=textSprite('YARD / TRUCKS',{size:50,fg:'#fff',bg:'#1d4ed8',height:1.8});y.position.set(0,0.8,FLOOR.z0-20);zoneGroup.add(y);
+}
 
 /* truck (simple model) */
 function makeTruck(){
@@ -632,7 +657,7 @@ function exportPlanPdf(){
   const PW=420,PH=297,M=15,top=30;
   const sc=Math.min((PW-2*M)/(x1-x0),(PH-top-M-22)/(z1-z0));
   const X=x=>M+(x-x0)*sc,Y=z=>top+(z1-z)*sc;   // north (+z) up
-  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('7 Enterprise Way – plantroom plan',M,16);
+  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(SITE_DEF().title+' – plantroom plan',M,16);
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(new Date().toLocaleString('en-GB'),M,22);
   // build area
   doc.setFillColor(232,246,236);doc.setDrawColor(22,101,52);doc.setLineWidth(0.3);doc.setLineDashPattern([2,1.5],0);
@@ -755,22 +780,29 @@ function paintWhBox(){
     whBuilt=true;b.textContent='';
     const t=el('div',null);t.id='whLabel';t.style.fontWeight='600';b.appendChild(t);
     const row=el('div',null);row.style.cssText='display:flex;gap:6px;margin-top:6px';
-    const inp=el('input');inp.type='text';inp.placeholder='Warehouse address or postcode';inp.style.flex='1';
+    const inp=el('input');inp.type='text';inp.placeholder='Start point address or postcode';inp.style.flex='1';
     const btn=el('button','btn sm','Set');
     const go=async()=>{
       const q=inp.value.trim();if(!q)return;btn.textContent='…';
       const g=await geocode(q);btn.textContent='Set';
       if(!g){toast('Could not find "'+q+'"',false);return}
-      warehouse={lat:g.lat,lon:g.lon,label:q};routes.clear();saveSettings();paintWhBox();drawMap();toast('Warehouse set',true);inp.value='';
+      warehouse=whs[SITE]={lat:g.lat,lon:g.lon,label:q};routes.clear();saveSettings();paintWhBox();drawMap();toast('Warehouse set',true);inp.value='';
     };
     btn.addEventListener('click',go);inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
     row.append(inp,btn);b.appendChild(row);
   }
-  $('whLabel').textContent=warehouse?'Warehouse: '+(warehouse.label||'set'):'Set the warehouse location to show routes';
+  $('whLabel').textContent=warehouse?'Routes start from: '+(warehouse.label||'set'):'Set the start location to show routes';
 }
 window.__guessDest=guessDest;window.__getWh=()=>warehouse;
-window.__applySettings=function(v){warehouse=(v&&v.warehouse)||null;paintWhBox();if(tab==='map')drawMap()};
-function saveSettings(){if(db)db.collection('settings').doc('app').set({url:appUrl,warehouse})}
+let whs={};
+function pickWarehouse(){
+  const d=SITE_DEF();const w=whs[SITE]||(d.lat?{lat:d.lat,lon:d.lon,label:d.title}:null);
+  warehouse=w;routes.clear();paintWhBox();if(tab==='map')drawMap();
+  if(!w){const site=SITE;(async()=>{let g=await geocode(d.title.replace(/^[^–]*– /,'')+', '+d.pc).catch(()=>null);if(!g)g=await geocode(d.pc).catch(()=>null);
+    if(g&&site===SITE&&!whs[site]){whs[site]={lat:g.lat,lon:g.lon,label:d.title};warehouse=whs[site];routes.clear();paintWhBox();if(tab==='map')drawMap();saveSettings()}})()}
+}
+window.__applySettings=function(v){whs=Object.assign({},(v&&v.warehouses)||{});if(v&&v.warehouse&&!whs.mallusk)whs.mallusk=v.warehouse;pickWarehouse()};
+function saveSettings(){if(db)db.collection('settings').doc('app').set({url:appUrl,warehouse:whs.mallusk||null,warehouses:whs})}
 function sitePins(){
   const g=new Map();
   units.forEach(u=>{
@@ -884,14 +916,15 @@ function renderList(){
   });
   if(!arr.length)l.appendChild(el('div','muted','Nothing here.'));
   $('total').textContent='('+units.size+')';
-  $('seedWrap').classList.toggle('hide',units.size>0);
+  $('seedWrap').classList.toggle('hide',units.size>0||SITE!=='mallusk');
   const nf=layout().nofit;const fw=$('fitWarn');
   fw.classList.toggle('hide',!nf.length);if(nf.length)fw.textContent='No space left for: '+nf.join(', ')+'. They are shown outside the north wall until room is freed.';
 }
 function renderLog(){
   const l=$('log');l.textContent='';
-  if(!events.length){l.appendChild(el('span','muted','Nothing logged yet.'));return}
-  events.slice(0,40).forEach(e=>{
+  const evs=events.filter(e=>{const u=allUnits.get(e.unit);return u?siteOf(u)===SITE:SITE==='mallusk'});
+  if(!evs.length){l.appendChild(el('span','muted','Nothing logged yet.'));return}
+  evs.slice(0,40).forEach(e=>{
     const d=el('div');const t=new Date(e.at);const ts=isNaN(t)?'':t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
     d.appendChild(el('b',null,e.unit));
     const nm=s=>STATUS[LEGACY[s]||s]?STATUS[LEGACY[s]||s].label:(s||'new');
@@ -940,7 +973,7 @@ function paintSeg(){
   $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
-function refresh(){sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
+function refresh(){renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
 function select(id,focus){
   selected=id;pendingStatus=null;refresh();
   const v=views.get(id),u=units.get(id);
@@ -981,6 +1014,7 @@ function toast(text,ok){const t=$('toast');t.textContent=text;t.style.background
 function findUnit(raw){
   const id=cleanId(String(raw||'').replace(/^.*#go-/i,'').replace(/^7EW:/i,''));
   if(units.has(id))return id;
+  if(allUnits.has(id)){setSite(siteOf(allUnits.get(id)));return id}
   if(/^\d+$/.test(id)){const n=parseInt(id,10);for(const k of units.keys()){const m=k.match(/(\d+)$/);if(m&&parseInt(m[1],10)===n)return k}}
   return '';
 }
@@ -1007,7 +1041,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'){const c=wedge;wedge='';if(c.length>=2){e.preventDefault();handleCode(c)}return}
   if(e.key&&e.key.length===1)wedge+=e.key;
 });
-$('appUrl').addEventListener('change',()=>{appUrl=$('appUrl').value.trim();if(db)db.collection('settings').doc('app').set({url:appUrl,warehouse:window.__getWh?window.__getWh():null});if(selected)refresh()});
+$('appUrl').addEventListener('change',()=>{appUrl=$('appUrl').value.trim();saveSettings();if(selected)refresh()});
 /* opened from a phone-camera QR scan: confirm, then advance the plantroom */
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/go-([A-Za-z0-9-]+)/);if(m){pendingScan=m[1];pendingT=Date.now();if(units.size)askScan(pendingScan),pendingScan=null}});
 async function askScan(code){
@@ -1043,12 +1077,13 @@ $('scanPhoto').addEventListener('change',async e=>{
 
 /* add + seed */
 $('add').addEventListener('click',async()=>{
-  const id=cleanId($('nId').value),m=$('addMsg');
+  let id=cleanId($('nId').value);const m=$('addMsg');
+  const pf=SITE_DEF().pfx;if(id&&pf&&id.indexOf(pf)!==0)id=pf+id;
   const l=num($('nLen').value),w=num($('nWid').value);
   if(!id){flash(m,'Enter an ID',false);return}
-  if(units.has(id)){flash(m,id+' already exists',false);return}
+  if(allUnits.has(id)||units.has(id)){flash(m,id+' already exists',false);return}
   if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter a length (max 20 m) and width (max 6 m)',false);return}
-  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',len:l,wid:w,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
   await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
   flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';select(id,true);
 });
@@ -1069,13 +1104,39 @@ $('seed').addEventListener('click',async()=>{
   await logEvent({unit:'PR-001',name:'Plantroom 1',from:'',to:'started',site:'',by:'sample data',at:nowIso(),note:'sample data loaded'});
 });
 
+/* ---------- sites (tabs) ---------- */
+function renderSiteTabs(){
+  const n=$('siteTabs');if(!n)return;n.textContent='';
+  SITES.forEach(x=>{
+    const c=[...allUnits.values()].filter(u=>siteOf(u)===x.k&&u.status!=='complete').length;
+    const b=el('button',x.k===SITE?'on':'',x.tab+(c?' · '+c:''));b.setAttribute('role','tab');b.setAttribute('aria-selected',x.k===SITE);
+    b.addEventListener('click',()=>setSite(x.k));n.appendChild(b);
+  });
+}
+function setSite(k){
+  const d=SITES.find(x=>x.k===k)||SITES[0];
+  if(siteReady&&d.k===SITE)return;
+  siteReady=true;SITE=d.k;try{localStorage.setItem('7ew-site',SITE)}catch(e){}
+  Object.assign(FLOOR,d.floor);
+  OBST.length=0;(d.obst||[]).forEach(o=>OBST.push(o));
+  DOORS.length=0;(d.doors||[]).forEach(o=>DOORS.push(o));
+  KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
+  layoutCache={key:'',slots:new Map(),nofit:[]};
+  units=new Map([...allUnits].filter(([i,u])=>siteOf(u)===SITE));
+  if(selected&&!units.has(selected))selected=null;
+  $('siteTitle').textContent=d.title+' – Plantroom Tracker';document.title=d.tab+' – Plantroom Tracker';
+  buildZones();placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null;
+  views.forEach(v=>unitGroup.remove(v.group));views.clear();
+  loadModel(d);pickWarehouse();refresh();
+}
+
 /* ---------- shared store ---------- */
 function attachDb(d){
   db=d;const timer=setTimeout(()=>setSync('Shared store not responding','warn'),10000);
   d.collection('plantrooms').onSnapshot(snap=>{
     clearTimeout(timer);const m=new Map();
     snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)m.set(v.id,norm(v))});
-    units=m;if(selected&&!units.has(selected))selected=null;
+    allUnits=m;units=new Map([...m].filter(([k,u])=>siteOf(u)===SITE));if(selected&&!units.has(selected))selected=null;
     if(pendingScan){const c=pendingScan;if(findUnit(c)||Date.now()-pendingT>8000){pendingScan=null;askScan(c)}}
     setSync(snap.metadata&&snap.metadata.fromCache?'Connecting…':'Live – shared with everyone','live');refresh();
   },err=>setSync('Shared store error ('+(err&&err.code)+')','warn'));
@@ -1083,7 +1144,8 @@ function attachDb(d){
   d.collection('events').orderBy('at','desc').limit(600).onSnapshot(snap=>{events=snap.docs.map(x=>x.data());renderLog();if(selected&&units.get(selected))renderHist(units.get(selected))},()=>{});
 }
 (async function init(){
-  refresh();renderLog();
+  let k0='mallusk';try{k0=localStorage.getItem('7ew-site')||k0}catch(e){}
+  setSite(k0);refresh();renderLog();
   try{
     if(typeof claude!=='undefined'&&claude.use){const d=await claude.use('db');if(d)attachDb(d);else setSync('Local only (sign in to share)','warn')}
   }catch(e){setSync('Local only (not shared)','warn')}
