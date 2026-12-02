@@ -527,8 +527,8 @@ function makePerson(vest,hat){
   return g;
 }
 const SCN={
- mallusk:{clumps:5,scatter:16,pine:.3,hedge:.55,carFill:.8,rows2:0,neigh:6,fields:0,people:4,grass:'#74845f'},
- banbridge:{clumps:9,scatter:34,pine:.2,hedge:1,carFill:.92,rows2:1,neigh:1,fields:5,people:3,grass:'#6f8a58'},
+ mallusk:{clumps:5,scatter:16,pine:.3,hedge:.3,carFill:.8,rows2:0,neigh:5,fields:0,people:4,yard:'#b3a58a',belt:1,twin:1,houses:1,boxes:1},
+ banbridge:{clumps:4,scatter:14,pine:.2,hedge:.5,carFill:.95,rows2:1,neigh:4,fields:6,people:3,yard:'#a8a69b',belt:1,beltN:0.55},
  scarva1:{clumps:14,scatter:44,pine:.25,hedge:.85,carFill:.45,rows2:0,neigh:3,fields:8,people:3,grass:'#6c8855'},
  scarva2:{clumps:10,scatter:34,pine:.3,hedge:.7,carFill:.7,rows2:0,neigh:0,fields:5,people:4,grass:'#6e8658'},
  gilford:{clumps:17,scatter:52,pine:.4,hedge:.6,carFill:.35,rows2:0,neigh:0,fields:8,people:2,grass:'#688556'},
@@ -544,7 +544,7 @@ function buildScenery(d){
   const onRoad=(x,z)=>z<PAD.z0+4&&Math.abs(x)<9;
   const add=o=>{sceneryGroup.add(o);return o};
   // yard (tarmac) + road
-  const pad=new THREE.Mesh(new THREE.PlaneGeometry(PAD.x1-PAD.x0,PAD.z1-PAD.z0),new THREE.MeshStandardMaterial({color:0xffffff,map:noiseTex('#8d939a',22,Math.max(4,Math.round((PAD.x1-PAD.x0)/18)),900,0.6,3),roughness:0.95,metalness:0}));pad.rotation.x=-Math.PI/2;pad.position.set((PAD.x0+PAD.x1)/2,-0.12,(PAD.z0+PAD.z1)/2);pad.receiveShadow=true;add(pad);
+  const pad=new THREE.Mesh(new THREE.PlaneGeometry(PAD.x1-PAD.x0,PAD.z1-PAD.z0),new THREE.MeshStandardMaterial({color:0xffffff,map:noiseTex(S.yard||'#8d939a',22,Math.max(4,Math.round((PAD.x1-PAD.x0)/18)),900,0.6,3),roughness:0.95,metalness:0}));pad.rotation.x=-Math.PI/2;pad.position.set((PAD.x0+PAD.x1)/2,-0.12,(PAD.z0+PAD.z1)/2);pad.receiveShadow=true;add(pad);
   const road=new THREE.Mesh(new THREE.PlaneGeometry(10,260),new THREE.MeshStandardMaterial({color:0xffffff,map:noiseTex('#6f757d',18,6,500,0.6,3),roughness:0.95,metalness:0}));road.rotation.x=-Math.PI/2;road.position.set(0,-0.125,PAD.z0-130);road.receiveShadow=true;add(road);
   for(let i=0;i<22;i++){const l=part(sceneryGroup,G_BOX,SM(0xf8fafc,0.9,0),0,-0.1,PAD.z0-6-i*11,0.18,0.02,4);}
   const SHEDS=[];
@@ -562,11 +562,19 @@ function buildScenery(d){
       if(inRect(x,z,PAD,Math.max(w,dd)/2+4)||Math.abs(x)<w/2+8&&z<PAD.z0+8||occAt(g,x,z))continue;
       const m=new THREE.Mesh(new THREE.PlaneGeometry(w,dd),new THREE.MeshStandardMaterial({color:palette[Math.floor(R()*palette.length)],roughness:1,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
       m.rotation.x=-Math.PI/2;m.rotation.z=(R()-0.5)*0.5;m.position.set(x,-0.14,z);m.receiveShadow=true;add(m);placed++}}
+  if(S.twin){const w=fw*0.85,dd=Math.min(fd*0.5,26),x=(FLOOR.x0+FLOOR.x1)/2+4,z=FLOOR.z1+PAD.z1-FLOOR.z1+dd/2+8;
+    shed(x,z,w,dd,9,0);SHEDS.push([x-w/2-3,x+w/2+3,z-dd/2-3,z+dd/2+3])}
+  if(S.boxes){for(let i=0;i<9;i++){const x=FLOOR.x1+4+R()*10,z=FLOOR.z0-8-R()*30+ (i%3)*0,c=[0x9a3b2a,0x3b5b8a,0x4a7a4a,0x888f96,0xc2832a][i%5];
+      if(onRoad(x,z)||occAt(g,x,z))continue;part(sceneryGroup,G_BOX,SM(c,0.7,0.2),x+(i%3)*7,1.3,z-Math.floor(i/3)*3.2,6.1,2.6,2.4,true)}}
+  if(S.houses){const hc=[0x8a5a48,0x7b6a5e,0x6c5548];for(let i=0;i<9;i++){const x=PAD.x0-30+i*((PAD.x1-PAD.x0+60)/8)+(R()-0.5)*6,z=PAD.z1+95+R()*10;const gg=new THREE.Group();gg.position.set(x,0,z);
+      part(gg,G_BOX,SM(0xd8d2c6,0.9,0),0,3,0,9,6,8,true);const rf=part(gg,G_BOX,SM(hc[i%3],0.85,0),0,7,0,9.6,2.2,8.6,true);rf.rotation.z=0;add(gg)}}
   // trees (instanced)
   const T=[];const clumps=[];const inShed=(x,z)=>SHEDS.some(r=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3]);
   for(let tries=0;tries<400&&clumps.length<S.clumps;tries++){const a=R()*Math.PI*2,r=45+R()*110,x=Math.cos(a)*r,z=Math.sin(a)*r;if(inRect(x,z,PAD,6)||onRoad(x,z)||inShed(x,z)||occAt(g,x,z))continue;clumps.push([x,z])}
   clumps.forEach(c=>{const n=5+Math.floor(R()*7);for(let i=0;i<n;i++){const x=c[0]+(R()-0.5)*26,z=c[1]+(R()-0.5)*26;if(inRect(x,z,PAD,3)||onRoad(x,z)||inShed(x,z)||!free(x,z,3))continue;T.push([x,z])}});
   for(let i=0;i<S.scatter;i++){const side=R(),x=side<0.5?(side<0.25?PAD.x0-8-R()*30:PAD.x1+8+R()*30):FLOOR.x0+R()*fw,z=side<0.5?PAD.z0+R()*(PAD.z1-PAD.z0):PAD.z1+6+R()*30;if(inRect(x,z,PAD,3)||onRoad(x,z)||inShed(x,z)||!free(x,z,3))continue;T.push([x,z])}
+  if(S.belt){for(let i=0;i<150*(S.beltN||1);i++){const x=PAD.x0-25+R()*(PAD.x1-PAD.x0+75),z=PAD.z1+30+R()*45;if(inShed(x,z)||occAt(g,x,z))continue;T.push([x,z])}
+    for(let i=0;i<70*(S.beltN||1);i++){const x=PAD.x1+10+R()*35,z=PAD.z0+R()*(PAD.z1-PAD.z0+40);if(inShed(x,z)||occAt(g,x,z))continue;T.push([x,z])}}
   const lumpy=(blobs,detail)=>{const pos=[];blobs.forEach((bl,bi)=>{const g=new THREE.IcosahedronGeometry(1,detail).toNonIndexed(),p=g.attributes.position;
       for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),n=1+0.26*Math.sin(x*3.1+bi*1.7)*Math.cos(z*2.7+y*2.3+bi);
         pos.push(bl[0]+x*bl[3]*n,bl[1]+y*bl[3]*n*0.9,bl[2]+z*bl[3]*n)}});
