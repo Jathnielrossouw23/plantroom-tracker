@@ -198,6 +198,20 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 
 #editBar{top:auto;bottom:10px}
 
+.calrow.gr{height:46px;cursor:pointer}
+.calrow.gr:hover{background:#f6f8fb}
+.calrow.gr.sel{background:#eef2ff}
+.calrow.gr .callab{background:inherit}
+.calplan{position:absolute;top:6px;height:9px;border-radius:3px;background:#dbeafe;border:1px solid #93c5fd;box-sizing:border-box}
+.calact{position:absolute;top:18px;height:15px;border-radius:4px;color:#fff;font-size:10px;line-height:15px;padding-left:5px;box-sizing:border-box;overflow:hidden;white-space:nowrap}
+.calnote{position:absolute;left:0;display:none}
+.pln{font-size:11px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.calwk{width:36px}
+
+.calplan{top:10px;height:24px;background:#94a3b8;border:0;border-radius:4px}
+.calact{top:10px;height:24px;line-height:22px;color:#0f172a;border:2px solid;font-weight:600;z-index:1}
+.calrow.gr{height:46px}
+
 </style>
 </head>
 <body>
@@ -234,12 +248,11 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
     <div id="editBar" class="hide"><div id="editInfo"></div><div class="erow">
       <button id="eAdd" class="btn">+ No-go zone</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
       <button id="eCancel" class="btn">Cancel</button><button id="eSave" class="btn pri">Save area</button></div>
-      <div class="muted" id="eHelp">Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.</div></div>
+      <div class="muted" id="eHelp">Drag the green dots to match the real usable floor and the blue dots to set where trucks park outside. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.</div></div>
     <div id="banner" class="banner hide"></div>
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
-    <div id="cal"><div class="calhd"><b>Programme</b><span class="muted">Modular Solutions capacity planner · weekly shed loading</span><b id="calSum" class="calsum"></b>
-      <span class="calkey"><i style="background:#2563eb"></i>Live<i style="background:#f59e0b"></i>Tender<i style="background:#94a3b8"></i>Complete</span>
+    <div id="cal"><div class="calhd"><span class="calkey"><i style="background:#94a3b8"></i>Planned<i style="background:#2563eb55;border:2px solid #2563eb;box-sizing:border-box"></i>Actual</span><b id="calSum" class="calsum" hidden></b>
       <label class="btn calimp">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
     <div class="map" id="map">
@@ -285,6 +298,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       </div>
       <div id="dName" class="muted"></div>
       <div id="dLoc" class="muted"></div>
+      <label class="muted" style="display:block;margin:8px 0 2px;font-size:12px">Programme project <select id="dProj" style="margin-left:6px"></select></label>
       <div id="dWork"></div>
       <div class="qrrow">
         <div><div id="qr" aria-label="QR label"></div><svg id="bar" class="hide"></svg></div>
@@ -405,6 +419,8 @@ const PLACES=[['London',51.5074,-0.1278],['Birmingham',52.4862,-1.8904],['Manche
 
 /* ---------- warehouse floor, taken from the model (metres, centred on the warehouse) ---------- */
 const FLOOR={x0:-47.9,x1:47.9,z0:-10.0,z1:9.5};
+const YARD={x0:0,x1:0,z0:0,z1:0};
+function yardDefault(){return {x0:FLOOR.x0,x1:FLOOR.x1,z0:FLOOR.z0-39,z1:FLOOR.z0-3}}
 const WALL_MARGIN=0.6, GAP=0.8, STEP=0.5;
 const OBST=[], DOORS=[], KEEP_CLEAR=[];
 /* one tab per site: its model file, floor area (metres, centred on the building), start point for routes */
@@ -481,6 +497,7 @@ function checkSpot(u,x,z,rot){
 const savedFloor={};
 function useCfg(v){
   Object.assign(FLOOR,v.floor);OBST.length=0;(v.obst||[]).forEach(o=>OBST.push(o));
+  Object.assign(YARD,v.yard||yardDefault());
   KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
   layoutCache={key:'',slots:new Map(),nofit:[]};
 }
@@ -515,7 +532,8 @@ function layout(){
   });
   layoutCache={key,slots,nofit};return layoutCache;
 }
-function truckSlot(i){const W=FLOOR.x1-FLOOR.x0,cols=Math.max(2,Math.min(5,Math.floor(W/12)));return {x:-W/2+((i%cols)+0.5)*W/cols,z:FLOOR.z0-7-8*Math.floor(i/cols),rot:0}}
+function truckSlot(i){if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());const W=YARD.x1-YARD.x0,cols=Math.max(1,Math.floor(W/12)),rows=Math.max(1,Math.floor((YARD.z1-YARD.z0)/8)),n=cols*rows,k=i%n,over=Math.floor(i/n);
+  return {x:YARD.x0+((k%cols)+0.5)*W/cols,z:YARD.z1-4-8*Math.floor(k/cols)-over*0.6,rot:0}}
 
 /* ---------- where the scan happened (phone/tablet GPS, when the page is allowed to read it) ---------- */
 function getGps(){return new Promise(res=>{
@@ -800,6 +818,7 @@ function buildZones(){
     m.rotation.x=-Math.PI/2;m.position.set((r[0]+r[1])/2,y,(r[2]+r[3])/2);zoneGroup.add(m);return m};
   flat([FLOOR.x0+WALL_MARGIN,FLOOR.x1-WALL_MARGIN,FLOOR.z0+WALL_MARGIN,FLOOR.z1-WALL_MARGIN],0x22c55e,0.10,0.04);
   OBST.forEach(o=>flat(o,0xef4444,0.22,0.05));
+  if(edit.on&&YARD.x1>YARD.x0)flat([YARD.x0,YARD.x1,YARD.z0,YARD.z1],0x2563eb,0.12,0.03);
   KEEP_CLEAR.forEach(o=>flat(o,0xf59e0b,0.14,0.05));
 }
 
@@ -968,6 +987,9 @@ function rebuildHandles(){
   const F=FLOOR,mx=(F.x0+F.x1)/2,mz=(F.z0+F.z1)/2;
   [[F.x0,F.z0,['x0','z0']],[F.x1,F.z0,['x1','z0']],[F.x1,F.z1,['x1','z1']],[F.x0,F.z1,['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'floor',0x16a34a,1.0));
   [[mx,F.z0,['z0']],[mx,F.z1,['z1']],[F.x0,mz,['x0']],[F.x1,mz,['x1']]].forEach(c=>add(c[0],c[1],c[2],'floor',0x4ade80,0.8));
+  const Y=YARD;if(Y.x1>Y.x0){const ym=(Y.x0+Y.x1)/2,yz=(Y.z0+Y.z1)/2;
+    [[Y.x0,Y.z0,['x0','z0']],[Y.x1,Y.z0,['x1','z0']],[Y.x1,Y.z1,['x1','z1']],[Y.x0,Y.z1,['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'yard',0x2563eb,1.0));
+    [[ym,Y.z0,['z0']],[ym,Y.z1,['z1']],[Y.x0,yz,['x0']],[Y.x1,yz,['x1']]].forEach(c=>add(c[0],c[1],c[2],'yard',0x60a5fa,0.8))}
   const o=OBST[edit.sel];
   if(o){[[o[0],o[2],['x0','z0']],[o[1],o[2],['x1','z0']],[o[1],o[3],['x1','z1']],[o[0],o[3],['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'zone',0xdc2626,0.8));add((o[0]+o[1])/2,(o[2]+o[3])/2,['move'],'zone',0xf97316,0.9)}
 }
@@ -995,6 +1017,7 @@ window.addEventListener('pointermove',e=>{
   if(edit.draw){const o=OBST[edit.sel];o[0]=Math.min(edit.draw.x,snap1(p.x));o[1]=Math.max(edit.draw.x,snap1(p.x))+0.1;o[2]=Math.min(edit.draw.z,snap1(p.z));o[3]=Math.max(edit.draw.z,snap1(p.z))+0.1;buildZones();return}
   const {h,start,orig}=edit.drag,k=h.userData.keys;
   if(h.userData.kind==='floor'){applyKeys(FLOOR,k,p,false)}
+  else if(h.userData.kind==='yard'){applyKeys(YARD,k,p,false)}
   else{const o=OBST[edit.sel];if(k[0]==='move'){const dx=snap1(p.x-start.x),dz=snap1(p.z-start.z);o[0]=orig[0]+dx;o[1]=orig[1]+dx;o[2]=orig[2]+dz;o[3]=orig[3]+dz}else applyKeys(o,k,p,true)}
   editRedraw();
 });
@@ -1010,19 +1033,19 @@ window.addEventListener('pointerup',()=>{
 $('eAdd').addEventListener('click',()=>{edit.adding=!edit.adding;$('eAdd').classList.toggle('on',edit.adding);$('eHelp').textContent=edit.adding?'Drag a rectangle on the floor to mark the no-go zone.':'Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.'});
 $('eDel').addEventListener('click',()=>{if(edit.sel>=0){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
 window.addEventListener('keydown',e=>{if(edit.on&&(e.key==='Delete'||e.key==='Backspace')&&edit.sel>=0&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
-$('eReset').addEventListener('click',()=>{const d=SITES.find(x=>x.k===SITE)||SITES[0];useCfg({floor:d.floor,obst:d.obst||[]});edit.sel=-1;editRedraw();refresh()});
+$('eReset').addEventListener('click',()=>{const d=SITES.find(x=>x.k===SITE)||SITES[0];useCfg({floor:d.floor,obst:d.obst||[],yard:null});edit.sel=-1;editRedraw();refresh()});
 function setEdit(on){
   edit.on=on;edit.adding=false;edit.sel=-1;$('eAdd').classList.remove('on');
   $('tEdit').setAttribute('aria-pressed',on);$('editBar').classList.toggle('hide',!on);handleGroup.visible=on;
-  if(on){zoneGroup.visible=true;$('tZone').setAttribute('aria-pressed','true');edit.backup={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice())};rebuildHandles();editInfo();$('legend3d').classList.add('hide')}
+  if(on){zoneGroup.visible=true;$('tZone').setAttribute('aria-pressed','true');if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());edit.backup={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),yard:Object.assign({},YARD)};rebuildHandles();editInfo();$('legend3d').classList.add('hide')}
   else{banner('');controls.enabled=true;if(tab==='3d')$('legend3d').classList.remove('hide')}
 }
 $('tEdit').addEventListener('click',()=>{if(tab!=='3d')showTab('3d');setEdit(!edit.on)});
 $('eCancel').addEventListener('click',()=>{if(edit.backup)useCfg(edit.backup);buildZones();setEdit(false);refresh()});
 $('eSave').addEventListener('click',()=>{
-  const v={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),at:new Date().toISOString()};
+  const v={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),yard:Object.assign({},YARD),at:new Date().toISOString()};
   savedFloor[SITE]=v;if(db)db.collection('settings').doc('floor-'+SITE).set(v);
-  setEdit(false);flash($('scanMsg'),'Warehouse area saved',true);refresh();
+  setEdit(false);flash($('scanMsg'),'Warehouse and truck area saved',true);refresh();
 });
 
 function toggle(btn,fn){btn.addEventListener('click',()=>{const on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',on);fn(on)})}
@@ -1328,6 +1351,7 @@ function renderList(){
     const it=el('div','item'+(u.id===selected?' sel':''));
     it.appendChild(el('span','id',u.id));
     const nm=el('span','nm');nm.appendChild(document.createTextNode(u.name||''));if(u.job)nm.appendChild(el('span','loc',' · '+u.job));
+    nm.appendChild(el('div','pln',planNote(u,planOf(u),SD)));
     it.appendChild(nm);
     const wk=workOf(u),wn=WORKSTREAMS.filter(x=>wk[x[0]]).length;
     const stt=LEGACY[u.status]||u.status,MAIN=['not_started','started','shipped','on_site','complete'];
@@ -1383,8 +1407,14 @@ function renderDetail(){
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
   try{const q=qrcode(0,'M');q.addData(location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}
-  renderWork(u);renderHist(u);
+  renderProj(u);renderWork(u);renderHist(u);
   $('del').textContent='Remove plantroom';$('del').dataset.arm='';
+}
+function renderProj(u){
+  const sel=$('dProj'),titles=[...new Set(prog.filter(p=>p.kind==='project').map(p=>p.title))],cur=(projectOf(u)||{}).title||'';
+  sel.textContent='';const o0=document.createElement('option');o0.value='';o0.textContent='– not linked –';sel.appendChild(o0);
+  titles.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t;sel.appendChild(o)});
+  sel.value=cur;sel.onchange=()=>{const v=Object.assign({},u,{project:sel.value||null});saveUnit(v)};
 }
 function renderWork(u){
   const box=$('dWork');box.textContent='';const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length;
@@ -1578,7 +1608,7 @@ function setSite(k){
   const d=SITES.find(x=>x.k===k)||SITES[0];
   if(siteReady&&d.k===SITE)return;
   siteReady=true;SITE=d.k;try{localStorage.setItem('7ew-site',SITE)}catch(e){}
-  Object.assign(FLOOR,d.floor);
+  Object.assign(FLOOR,d.floor);Object.assign(YARD,yardDefault());
   OBST.length=0;(d.obst||[]).forEach(o=>OBST.push(o));
   DOORS.length=0;(d.doors||[]).forEach(o=>DOORS.push(o));
   KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
@@ -1625,55 +1655,77 @@ function parseProgramme(text){
 
 let prog=[];
 function mondayIso(d){const x=new Date(d);x.setUTCHours(0,0,0,0);x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10)}
+const DAY=864e5,WEEK=7*864e5;
+const wkStart=d=>{const x=new Date(d);x.setUTCHours(0,0,0,0);x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return +x};
+const fmtD=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',timeZone:'UTC'});
+/* plan for one plantroom: its programme project's main assembly run (largest shed loading) */
+function projectOf(u){
+  const ps=prog.filter(p=>p.kind==='project');
+  if(u.project){const p=ps.find(p=>p.title===u.project);if(p)return p}
+  const key=((u.name||'')+' '+(u.job||'')).toLowerCase();
+  return ps.find(p=>p.title&&key.includes(p.title.toLowerCase().trim()))||null;
+}
+function planOf(u){
+  const p=projectOf(u);if(!p||!p.runs||!p.runs.length)return null;
+  const run=p.runs.slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];
+  return {proj:p,p0:+new Date(run.from),p1:+new Date(run.to)+WEEK}
+}
+/* actual vs plan, in words */
+function planNote(u,pl,SD){
+  if(!pl)return 'No programme project linked';
+  const st=LEGACY[u.status]||u.status,d=(SD||stageDates()).get(u.id)||{},now=Date.now();
+  const base='Plan '+fmtD(pl.p0)+' – '+fmtD(pl.p1-DAY);
+  const wk=ms=>{const n=Math.round(Math.abs(ms)/WEEK*10)/10;return n+' wk'+(n===1?'':'s')};
+  if(st==='started'||st==='built'){if(now>pl.p1)return base+' · '+wk(now-pl.p1)+' late';const s0=d.started?+d.started:null;
+    return base+(s0&&s0>pl.p0+DAY*3?' · started '+wk(s0-pl.p0)+' late':' · on plan')}
+  if(st==='shipped'||st==='on_site'||st==='complete'){const sh=d.shipped?+d.shipped:null;if(!sh)return base;
+    return base+(sh>pl.p1?' · sent '+wk(sh-pl.p1)+' late':' · sent '+(sh<pl.p0?wk(pl.p0-sh)+' early':'on plan'))}
+  if(now>pl.p0+DAY*3)return base+' · due to start';return base
+}
 function renderCal(){
   const body=$('calBody'),sum=$('calSum');if(!body||tab!=='cal')return;body.textContent='';
-  const cap=prog.find(p=>p.kind==='capacity'),ps=prog.filter(p=>p.kind==='project').sort((a,b)=>a.id<b.id?-1:1);
-  if(!cap||!cap.weeks||!cap.weeks.length){body.appendChild(el('div','muted','No programme loaded yet. Use Import CSV (the Capacity tab saved as CSV).'));return}
-  const W=cap.weeks,CW=30,LW=190,idx=d=>W.indexOf(d),today=mondayIso(new Date());
-  let ti=W.indexOf(today);if(ti<0)ti=today<W[0]?0:W.length-1;
+  const SD=stageDates(),now=Date.now(),RECENT=28*DAY;
+  // rows: plantrooms in the warehouse (Started/Built) + recently sent for delivery
+  const rows=[...units.values()].filter(u=>{const st=LEGACY[u.status]||u.status;if(st==='started'||st==='built')return true;
+    if(st==='shipped'){const d=SD.get(u.id),t=d&&d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):0);return now-t<=RECENT}return false});
+  const info=new Map(rows.map(u=>{const d=SD.get(u.id)||{},st=LEGACY[u.status]||u.status;
+    const s0=d.started?+d.started:(u.updatedAt?+new Date(u.updatedAt):now),end=st==='shipped'?(d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):now)):now;
+    return [u.id,{u,st,s0,end,pl:planOf(u)}]}));
+  rows.sort((a,b)=>{const A=info.get(a.id),B=info.get(b.id);return ((A.pl?A.pl.p0:A.s0)-(B.pl?B.pl.p0:B.s0))||(a.id<b.id?-1:1)});
+  // time window: 5 weeks back .. latest plan end, at least 14 weeks
+  let lo=wkStart(now)-5*WEEK,hi=wkStart(now)+10*WEEK;
+  info.forEach(i=>{if(i.pl){lo=Math.min(lo,wkStart(i.pl.p0)-WEEK);hi=Math.max(hi,i.pl.p1+WEEK)}lo=Math.min(lo,wkStart(i.s0)-WEEK)});
+  const W=[];for(let t=lo;t<=hi;t+=WEEK)W.push(t);
+  const CW=36,LW=210,X=t=>(t-lo)/WEEK*CW;
+  // header summary: actual warehouse use
+  const inW=rows.filter(u=>info.get(u.id).st!=='shipped'),floorA=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN)-OBST.concat(KEEP_CLEAR).reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0));
+  const used=inW.reduce((a,u)=>a+(u.len+GAP)*(u.wid+GAP),0),avg=inW.length?used/inW.length:0;
+  const late=inW.filter(u=>{const p=info.get(u.id).pl;return p&&now>p.p1}).length;
+  sum.textContent='';
+  if(!rows.length){body.appendChild(el('div','muted','Nothing in the warehouse or recently sent for delivery. Start a plantroom (scan it) and it appears here.'));return}
   const grid=el('div','calgrid');grid.style.width=(LW+W.length*CW)+'px';
-  // header: months then week-start days
   const h1=el('div','calrow calh');h1.appendChild(el('div','callab',''));const t1=el('div','caltrack');t1.style.width=W.length*CW+'px';
-  let mi=0;while(mi<W.length){const m=W[mi].slice(0,7);let mj=mi;while(mj<W.length&&W[mj].slice(0,7)===m)mj++;
+  let mi=0;while(mi<W.length){const m=new Date(W[mi]).toISOString().slice(0,7);let mj=mi;while(mj<W.length&&new Date(W[mj]).toISOString().slice(0,7)===m)mj++;
     const c=el('div','calmon',new Date(W[mi]).toLocaleString('en-GB',{month:'short',year:'2-digit',timeZone:'UTC'}));c.style.left=mi*CW+'px';c.style.width=(mj-mi)*CW+'px';t1.appendChild(c);mi=mj}
   h1.appendChild(t1);grid.appendChild(h1);
   const h2=el('div','calrow calh');h2.appendChild(el('div','callab','Week starting'));const t2=el('div','caltrack');t2.style.width=W.length*CW+'px';
-  W.forEach((w,i)=>{const c=el('div','calwk'+(i===ti?' now':''),String(+w.slice(8)));c.style.left=i*CW+'px';c.title=w;t2.appendChild(c)});h2.appendChild(t2);grid.appendChild(h2);
-  // actual plantrooms in the warehouse, from the tracker (Started -> Sent for delivery)
-  const SD=stageDates(),nowT=Date.now();
-  const whCount=W.map(()=>0),whArea=W.map(()=>0);
-  [...units.values()].forEach(u=>{
-    const st=LEGACY[u.status]||u.status,d=SD.get(u.id)||{};
-    if(st==='not_started'&&!d.started)return;
-    const t0=d.started?+d.started:(u.updatedAt?+new Date(u.updatedAt):nowT);
-    const inNow=st==='started'||st==='built';
-    const t1=inNow?Infinity:(d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):t0));
-    W.forEach((w,i)=>{const ws=+new Date(w),we=ws+7*864e5;if(ws>nowT)return;
-      const fp=(u.len+GAP)*(u.wid+GAP);if(nowT>=ws&&nowT<we){if(inNow){whCount[i]++;whArea[i]+=fp}}else if(t0<=ws&&t1>ws){whCount[i]++;whArea[i]+=fp}})});
-  const floorA=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN)-OBST.concat(KEEP_CLEAR).reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0));
-  const ra=el('div','calrow');ra.appendChild(el('div','callab','In the warehouse (actual)'));const ta=el('div','caltrack');ta.style.width=W.length*CW+'px';
-  W.forEach((w,i)=>{if(+new Date(w)>nowT)return;const A=whCount[i],pc=whArea[i]/floorA;
-    const c=el('div','calcap act'+(pc>0.85?' over':pc>0.6?' hi':''),String(A));c.style.left=i*CW+'px';
-    c.title=w+': '+A+' plantroom'+(A===1?'':'s')+' in the warehouse, about '+Math.round(pc*100)+'% of the floor';ta.appendChild(c)});
-  ra.appendChild(ta);grid.appendChild(ra);
-  const A0=whCount[ti],pc0=whArea[ti]/floorA,inW=[...units.values()].filter(inWh),avg=inW.length?inW.reduce((a,u)=>a+(u.len+GAP)*(u.wid+GAP),0)/inW.length:0;
-  sum.textContent='In the warehouse now: '+A0+' plantroom'+(A0===1?'':'s')+' · about '+Math.round(pc0*100)+'% of the floor used'+(avg?' · room for roughly '+Math.max(0,Math.floor((floorA-whArea[ti])/avg))+' more of average size':'');
-  // matching tracker plantrooms
-  const us=[...units.values()];
-  ps.forEach(p=>{
-    const r=el('div','calrow');const lab=el('div','callab');lab.appendChild(el('b','',p.title));
-    lab.appendChild(el('span','calsub',[p.detail,p.client].filter(Boolean).join(' · ')));
-    const key=p.title.toLowerCase().trim(),mine=us.filter(u=>((u.name||'')+' '+(u.job||'')).toLowerCase().includes(key));
-    if(mine.length){const n=mine.reduce((a,u)=>a+WORKSTREAMS.filter(x=>workOf(u)[x[0]]).length,0);lab.appendChild(el('span','calsub calmatch','In tracker: '+mine.length+' · '+n+'/'+mine.length*9+' workstreams'))}
-    r.appendChild(lab);const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
-    const col=p.status==='Live'?'#2563eb':p.status==='Tender'?'#f59e0b':'#94a3b8';
-    (p.runs||[]).forEach(run=>{const a=idx(run.from),b=idx(run.to);if(a<0||b<0)return;
-      const bar=el('div','calbar',run.spaces%1?String(run.spaces):'×'+run.spaces);bar.style.cssText+='left:'+a*CW+'px;width:'+(b-a+1)*CW+'px;background:'+col;
-      bar.title=p.title+' - '+p.status+'\n'+run.from+' to week of '+run.to+' ('+run.spaces+' shed space'+(run.spaces===1?'':'s')+')';tr.appendChild(bar)});
-    r.appendChild(tr);grid.appendChild(r)});
-  const line=el('div','calnow');line.style.left=(LW+ti*CW+CW/2)+'px';grid.appendChild(line);
+  W.forEach((w,i)=>{const c=el('div','calwk'+(wkStart(now)===w?' now':''),String(new Date(w).getUTCDate()));c.style.left=i*CW+'px';c.style.width=CW+'px';t2.appendChild(c)});h2.appendChild(t2);grid.appendChild(h2);
+  rows.forEach(u=>{
+    const i=info.get(u.id),wk=workOf(u),n=WORKSTREAMS.filter(x=>wk[x[0]]).length;
+    const r=el('div','calrow gr'+(u.id===selected?' sel':''));
+    const lab=el('div','callab');lab.appendChild(el('b','',u.id+(u.name?' · '+u.name:'')));
+    lab.appendChild(el('span','calsub',(i.pl?i.pl.proj.title:'No project linked')+' · '+n+'/9 workstreams'));r.appendChild(lab);
+    const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
+    if(i.pl){const pb=el('div','calplan');pb.style.left=X(i.pl.p0)+'px';pb.style.width=Math.max(4,X(i.pl.p1)-X(i.pl.p0))+'px';pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY);tr.appendChild(pb)}
+    const overdue=i.st!=='shipped'&&i.pl&&now>i.pl.p1,col=i.st==='shipped'?'#64748b':overdue?'#dc2626':'#2563eb';
+    const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/9');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=col;
+    ab.title=u.id+': started '+fmtD(i.s0)+(i.st==='shipped'?', sent '+fmtD(i.end):', in the warehouse now')+'\n'+planNote(u,i.pl,SD);tr.appendChild(ab);
+    r.appendChild(tr);r.addEventListener('click',()=>select(u.id,false));
+    r.appendChild(el('div','calnote',planNote(u,i.pl,SD)));
+    grid.appendChild(r)});
+  const line=el('div','calnow');line.style.left=(LW+X(now))+'px';grid.appendChild(line);
   body.appendChild(grid);
-  if(!body._sc){body._sc=1;body.scrollLeft=Math.max(0,ti*CW-120)}
+  if(!body._sc){body._sc=1;body.scrollLeft=Math.max(0,X(now)-200)}
 }
 $('calFile').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -1690,7 +1742,7 @@ $('calFile').addEventListener('change',async e=>{
 function attachDb(d){
   db=d;const timer=setTimeout(()=>setSync('Shared store not responding','warn'),10000);
   SITES.forEach(x=>{try{d.collection('settings').doc('floor-'+x.k).onSnapshot(r=>{const v=r.exists?r.data():null;if(!v||!v.floor)return;savedFloor[x.k]=v;if(x.k===SITE&&!edit.on){useCfg(v);buildZones();refresh()}},()=>{})}catch(e){}});
-  d.collection('programme').onSnapshot(snap=>{prog=snap.docs.map(x=>x.data());renderCal()},()=>{});
+  d.collection('programme').onSnapshot(snap=>{prog=snap.docs.map(x=>x.data());renderCal();renderList();if(selected&&units.get(selected))renderProj(units.get(selected))},()=>{});
   d.collection('plantrooms').onSnapshot(snap=>{
     clearTimeout(timer);const m=new Map();
     snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)m.set(v.id,norm(v))});
