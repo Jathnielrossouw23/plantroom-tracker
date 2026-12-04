@@ -263,6 +263,12 @@ body:not(.admin) .calplan .h{display:none}
 #lay button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 #lay button:disabled{opacity:.45;cursor:default}
 
+.usw{display:inline-block;width:8px;height:13px;margin-right:5px;vertical-align:-2px}
+.callab{z-index:5}
+.calrow.gr .callab{background:#fff}
+.calrow.gr:hover .callab{background:#f6f8fb}
+.calrow.gr.sel .callab{background:#eef2ff}
+
 </style>
 </head>
 <body>
@@ -1344,6 +1350,7 @@ $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
 let craneOn=false;const craneGroup=new THREE.Group();scene.add(craneGroup);
+function unitCol(id){const ids=[...units.keys()].sort();const i=Math.max(0,ids.indexOf(id));return 'hsl('+Math.round((i*137.508)%360)+',72%,42%)'}
 function drawCranes(){
   while(craneGroup.children.length){const c=craneGroup.children[0];craneGroup.remove(c);if(c.geometry)c.geometry.dispose();if(c.material&&c.material.map)c.material.map.dispose();if(c.material)c.material.dispose()}
   if(!craneOn||tab!=='3d')return;
@@ -1357,7 +1364,7 @@ function drawCranes(){
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
   const dateTxt=u=>{const sp=spanOf(u);const f=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});return f(sp[0])+' \u2192 '+f(sp[1]-D1)};
   ents.sort((a,b)=>a.u.id<b.u.id?-1:1);
-  ents.forEach((P,i)=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),hue=(i*137.5)%360,css='hsl('+Math.round(hue)+',72%,42%)',c=new THREE.Color(css);
+  ents.forEach((P,i)=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),css=unitCol(P.u.id),c=new THREE.Color(css);
     const cx=(P.r[0]+P.r[1])/2,cz=(P.r[2]+P.r[3])/2,zd=FLOOR.z0-1.2,y=0.12+i*0.004;
     const pts=[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]];     // in through the door -> in place -> out through the door
     const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p[0],y,p[1])));
@@ -1641,7 +1648,7 @@ function renderList(){
   const arr=[...units.values()].filter(u=>filter==='all'||u.status===filter).sort((a,b)=>a.id<b.id?-1:1);
   arr.forEach(u=>{
     const it=el('div','item'+(u.id===selected?' sel':''));
-    it.appendChild(el('span','id',u.id));
+    it.style.borderLeft='6px solid '+unitCol(u.id);it.appendChild(el('span','id',u.id));
     const nm=el('span','nm');nm.appendChild(document.createTextNode(dispName(u)));if(u.job)nm.appendChild(el('span','loc',' · '+u.job));
     nm.appendChild(el('div','pln',planNote(u,planOf(u),SD)));
     it.appendChild(nm);
@@ -2033,12 +2040,12 @@ function renderCal(){
   rows.forEach(u=>{
     const i=info.get(u.id),wk=workOf(u),n=WORKSTREAMS.filter(x=>wk[x[0]]).length;
     const r=el('div','calrow gr'+(u.id===selected?' sel':''));
-    const lab=el('div','callab');const l1=el('div','callab1');l1.appendChild(el('b','',u.id));l1.appendChild(document.createTextNode('  '+dispName(u)));if(u.job)l1.appendChild(el('span','loc',' · '+u.job));lab.appendChild(l1);
+    const lab=el('div','callab');const l1=el('div','callab1');const sw=el('span','usw');sw.style.background=unitCol(u.id);l1.appendChild(sw);l1.appendChild(el('b','',u.id));l1.appendChild(document.createTextNode('  '+dispName(u)));if(u.job)l1.appendChild(el('span','loc',' · '+u.job));lab.appendChild(l1);
     lab.appendChild(el('span','calsub',i.pl.dflt?(document.body.classList.contains('admin')?'Drag the grey bar to set the plan':'No plan set'):planNote(u,i.pl,SD)));r.appendChild(lab);
     const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
     // planned bar: drag to move, drag either end to resize (snaps to days)
     const pb=el('div','calplan'+(i.pl.dflt?' dflt':''));pb.style.left=X(i.pl.p0)+'px';pb.style.width=Math.max(6,X(i.pl.p1)-X(i.pl.p0))+'px';
-    pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY)+' (drag to change)';
+    if(!i.pl.dflt)pb.style.background=unitCol(u.id);pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY)+' (drag to change)';
     const hL=el('i','h l'),hR=el('i','h r');pb.appendChild(hL);pb.appendChild(hR);
     pb.addEventListener('pointerdown',e=>{
       if(!document.body.classList.contains('admin'))return;
@@ -2054,7 +2061,7 @@ function renderCal(){
     // actual bar: read-only, only moves when the plantroom is scanned / tapped
     if(i.st!=='not_started'){
       const overdue=i.st!=='shipped'&&now>i.pl.p1,col=i.st==='shipped'?'#64748b':overdue?'#dc2626':'#2563eb';
-      const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/9');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=col;
+      const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/9');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=unitCol(u.id);
       ab.title=u.id+': started '+fmtD(i.s0)+(i.st==='shipped'?', sent '+fmtD(i.end):', in the warehouse now')+' (updates by scan / NFC only)\n'+planNote(u,i.pl,SD);ab.style.pointerEvents='none';tr.appendChild(ab)}
     r.appendChild(tr);r.addEventListener('click',()=>select(u.id,false));
     grid.appendChild(r)});
