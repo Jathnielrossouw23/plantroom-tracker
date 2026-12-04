@@ -287,6 +287,7 @@ header{position:relative}
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
     <div id="cal"><div class="calhd"><span class="calkey"><i style="background:#94a3b8"></i>Planned<i style="background:#2563eb55;border:2px solid #2563eb;box-sizing:border-box"></i>Actual</span><b id="calSum" class="calsum" hidden></b>
+      <button class="btn calimp" id="calNew" type="button">+ New plantroom</button>
       <button class="btn calimp" id="calMake" type="button">Create plantrooms from schedule</button>
       <label class="btn calimp">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
@@ -379,7 +380,7 @@ header{position:relative}
         <div class="muted">No plantrooms yet.</div>
         <button class="btn sm" id="seed" style="margin-top:6px">Load 12 sample plantrooms</button>
       </div>
-      <details style="margin-top:10px">
+      <details id="dAdd" style="margin-top:10px">
         <summary class="muted" style="cursor:pointer">Add a plantroom</summary>
         <label for="nId">ID</label><input type="text" id="nId" placeholder="PR-013" autocapitalize="characters">
         <label for="nName">Name</label><input type="text" id="nName" placeholder="Plantroom 13">
@@ -1649,6 +1650,7 @@ $('calMake').addEventListener('click',async()=>{
 });
 $('tSet').addEventListener('click',e=>{e.stopPropagation();const m=$('setMenu');m.classList.toggle('hide');$('tSet').setAttribute('aria-expanded',!m.classList.contains('hide'))});
 document.addEventListener('click',e=>{const m=$('setMenu');if(m&&!m.classList.contains('hide')&&!m.contains(e.target)&&e.target!==$('tSet')){m.classList.add('hide');$('tSet').setAttribute('aria-expanded','false')}});
+$('calNew').addEventListener('click',()=>{const d=$('dAdd');d.open=true;d.scrollIntoView({block:'center'});const ids=[...allUnits.keys()].map(k=>{const m=/(\d+)$/.exec(k);return m?+m[1]:0});$('nId').value=$('nId').value||((SITE_DEF().pfx||'PR-')+String(Math.max(0,...ids)+1).padStart(3,'0'));$('nName').focus()});
 /* add + seed */
 $('add').addEventListener('click',async()=>{
   let id=cleanId($('nId').value);const m=$('addMsg');
