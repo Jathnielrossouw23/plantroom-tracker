@@ -251,6 +251,12 @@ header{position:relative}
 .qrtop #qr svg{width:132px;height:132px;display:block}
 .qrinfo{min-width:0;flex:1}.qrinfo #dName{font-weight:600;margin-top:4px}
 
+body:not(.admin) .adm{display:none !important}
+body:not(.admin) .calplan{cursor:default}
+body:not(.admin) .calplan .h{display:none}
+.lockb{margin-left:8px;border:0 !important;background:transparent;font-size:13px;opacity:.28;cursor:pointer;padding:2px 4px}
+.lockb:hover{opacity:.8}
+
 </style>
 </head>
 <body>
@@ -262,11 +268,11 @@ header{position:relative}
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="false">Labels</button>
         <button id="tZone" aria-pressed="true">Build area</button>
-        <button id="tEdit" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
+        <button id="tEdit" class="adm" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
       </div></div>
-  <button class="btn sm" id="tLog">Movement log</button><span id="sync" class="sync" style="margin-left:10px">Starting…</span>
+  <button class="btn sm" id="tLog">Movement log</button><span id="sync" class="sync" style="margin-left:10px">Starting…</span><button id="tLock" class="lockb" title="Admin" aria-label="Admin">🔒</button>
 </header>
 <nav id="siteTabs" aria-label="Sites"></nav>
 <main>
@@ -292,9 +298,9 @@ header{position:relative}
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
     <div id="cal"><div class="calhd"><span class="calkey"><i style="background:#94a3b8"></i>Planned<i style="background:#2563eb55;border:2px solid #2563eb;box-sizing:border-box"></i>Actual</span><b id="calSum" class="calsum" hidden></b>
-      <button class="btn calimp" id="calNew" type="button">+ New plantroom</button>
-      <button class="btn calimp" id="calMake" type="button">Create plantrooms from schedule</button>
-      <label class="btn calimp">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
+      <button class="btn calimp adm" id="calNew" type="button">+ New plantroom</button>
+      <button class="btn calimp adm" id="calMake" type="button">Create plantrooms from schedule</button>
+      <label class="btn calimp adm">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
     <div class="map" id="map">
       <svg id="svg"></svg>
@@ -347,7 +353,7 @@ header{position:relative}
 <input type="hidden" id="appUrl">
             <div class="muted" id="dHistT" style="margin-top:12px;font-weight:600">Scan history</div>
       <div id="dHist"></div>
-      <details id="dEdit" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Edit manually</summary>
+      <details id="dEdit" class="adm" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Edit manually</summary>
       <div class="seg4">
         <button class="btn" data-set="not_started">Received</button>
         <button class="btn" data-set="started">Started</button>
@@ -385,7 +391,7 @@ header{position:relative}
         <div class="muted">No plantrooms yet.</div>
         <button class="btn sm" id="seed" style="margin-top:6px">Load 12 sample plantrooms</button>
       </div>
-      <details id="dAdd" style="margin-top:10px">
+      <details id="dAdd" class="adm" style="margin-top:10px">
         <summary class="muted" style="cursor:pointer">Add a plantroom</summary>
         <label for="nId">ID</label><input type="text" id="nId" placeholder="PR-013" autocapitalize="characters">
         <label for="nName">Name</label><input type="text" id="nName" placeholder="Plantroom 13">
@@ -1656,6 +1662,16 @@ $('calMake').addEventListener('click',async()=>{
 $('tSet').addEventListener('click',e=>{e.stopPropagation();const m=$('setMenu');m.classList.toggle('hide');$('tSet').setAttribute('aria-expanded',!m.classList.contains('hide'))});
 document.addEventListener('click',e=>{const m=$('setMenu');if(m&&!m.classList.contains('hide')&&!m.contains(e.target)&&e.target!==$('tSet')){m.classList.add('hide');$('tSet').setAttribute('aria-expanded','false')}});
 $('calNew').addEventListener('click',()=>{const d=$('dAdd');d.open=true;d.scrollIntoView({block:'center'});const ids=[...allUnits.keys()].map(k=>{const m=/(\d+)$/.exec(k);return m?+m[1]:0});$('nId').value=$('nId').value||((SITE_DEF().pfx||'PR-')+String(Math.max(0,...ids)+1).padStart(3,'0'));$('nName').focus()});
+/* admin gate (front-end only for now): hides everything that changes plans, plantrooms or the warehouse area */
+const ADMIN_CODE='1234';
+function setAdmin(on){document.body.classList.toggle('admin',on);try{sessionStorage.setItem('adm',on?'1':'')}catch(e){}
+  $('tLock').textContent=on?'🔓':'🔒';$('tLock').title=on?'Admin unlocked (click to lock)':'Admin';
+  if(!on&&edit.on)setEdit(false);renderCal()}
+$('tLock').addEventListener('click',()=>{
+  if(document.body.classList.contains('admin')){setAdmin(false);return}
+  const c=prompt('Enter admin code');if(c===null)return;
+  if(c.trim()===ADMIN_CODE)setAdmin(true);else alert('Wrong code')});
+try{if(sessionStorage.getItem('adm')==='1')setAdmin(true)}catch(e){}
 /* add + seed */
 $('add').addEventListener('click',async()=>{
   let id=cleanId($('nId').value);const m=$('addMsg');
@@ -1823,13 +1839,14 @@ function renderCal(){
     const i=info.get(u.id),wk=workOf(u),n=WORKSTREAMS.filter(x=>wk[x[0]]).length;
     const r=el('div','calrow gr'+(u.id===selected?' sel':''));
     const lab=el('div','callab');const l1=el('div','callab1');l1.appendChild(el('b','',u.id));l1.appendChild(document.createTextNode('  '+dispName(u)));if(u.job)l1.appendChild(el('span','loc',' · '+u.job));lab.appendChild(l1);
-    lab.appendChild(el('span','calsub',i.pl.dflt?'Drag the grey bar to set the plan':planNote(u,i.pl,SD)));r.appendChild(lab);
+    lab.appendChild(el('span','calsub',i.pl.dflt?(document.body.classList.contains('admin')?'Drag the grey bar to set the plan':'No plan set'):planNote(u,i.pl,SD)));r.appendChild(lab);
     const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
     // planned bar: drag to move, drag either end to resize (snaps to days)
     const pb=el('div','calplan'+(i.pl.dflt?' dflt':''));pb.style.left=X(i.pl.p0)+'px';pb.style.width=Math.max(6,X(i.pl.p1)-X(i.pl.p0))+'px';
     pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY)+' (drag to change)';
     const hL=el('i','h l'),hR=el('i','h r');pb.appendChild(hL);pb.appendChild(hR);
     pb.addEventListener('pointerdown',e=>{
+      if(!document.body.classList.contains('admin'))return;
       e.preventDefault();e.stopPropagation();pb.setPointerCapture(e.pointerId);
       const x0=e.clientX,o0=i.pl.p0,o1=i.pl.p1,mode=e.target===hL?'l':e.target===hR?'r':'m';let q0=o0,q1=o1;
       const mv=ev=>{const dd=Math.round((ev.clientX-x0)/CW*7)*DAY;
