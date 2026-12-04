@@ -231,6 +231,11 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 button,.btn,.chip,.tools button,.mapctl button,.calimp,label.btn{border-radius:0 !important}
 button,.btn,.chip,.tools button,.mapctl button,input[type=text],select{border-color:#6b7482 !important}
 section{border-color:#aab1bc}
+*,*::before,*::after{border-radius:0 !important}
+.trk .st i,.wkr .bx{border-radius:50% !important}
+:root{--line:#a7b0bd}
+button,.btn,.chip,.tools button,.mapctl button,input[type=text],select{border-color:#5b6472 !important}
+section,.pop,#editBar,#hov{border-color:#8791a1}
 
 </style>
 </head>
@@ -825,7 +830,7 @@ function textSprite(text,o){
   o=o||{};const c=document.createElement('canvas');const s=o.size||64;const ctx=c.getContext('2d');
   ctx.font='600 '+s+'px system-ui,sans-serif';const w=Math.ceil(ctx.measureText(text).width)+24;c.width=w;c.height=s+24;
   ctx.font='600 '+s+'px system-ui,sans-serif';ctx.textBaseline='middle';
-  if(o.bg){ctx.fillStyle=o.bg;ctx.beginPath();ctx.roundRect?ctx.roundRect(0,0,c.width,c.height,16):ctx.rect(0,0,c.width,c.height);ctx.fill()}
+  if(o.bg){ctx.fillStyle=o.bg;ctx.beginPath();ctx.rect(0,0,c.width,c.height);ctx.fill()}
   ctx.fillStyle=o.fg||'#1c2430';ctx.fillText(text,12,c.height/2+2);
   const tex=new THREE.CanvasTexture(c);tex.minFilter=THREE.LinearFilter;
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:o.depthTest!==false}));
