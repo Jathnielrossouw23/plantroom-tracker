@@ -236,25 +236,23 @@ section{border-color:#aab1bc}
 :root{--line:#a7b0bd}
 button,.btn,.chip,.tools button,.mapctl button,input[type=text],select{border-color:#5b6472 !important}
 section,.pop,#editBar,#hov{border-color:#8791a1}
+.tools button.ico{padding:5px 8px;display:inline-flex;align-items:center;justify-content:center;line-height:0}
+
+header{position:relative}
+#setMenu{position:absolute;right:130px;top:46px;z-index:60;background:#fff;border:1px solid #5b6472;padding:6px;min-width:170px;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+#setMenu #viewTools{display:flex;flex-direction:column;gap:4px}
+#setMenu button{border:1px solid #cfd4db;background:#fff;padding:7px 10px;text-align:left;cursor:pointer;font:inherit;color:var(--ink)}
+#setMenu button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+#setMenu button:hover{background:#eef0f3}#setMenu button[aria-pressed=true]:hover{background:#2a3444}
+#setMenu.hide{display:none}
 
 </style>
 </head>
 <body>
 <header>
   <div><h1 id="siteTitle">Plantroom Tracker</h1></div>
-  <button class="btn sm" id="tLog" style="margin-left:auto">Movement log</button><span id="sync" class="sync" style="margin-left:10px">Starting…</span>
-</header>
-<nav id="siteTabs" aria-label="Sites"></nav>
-<main>
-  <div id="stage">
-    <div id="loading">Loading warehouse model…</div>
-    <canvas id="c"></canvas>
-    <div class="tools">
-      <button id="t3d" aria-pressed="true">Warehouse 3D</button>
-      <button id="tMap" aria-pressed="false">Site map</button>
-      <button id="tCal" aria-pressed="false">Calendar</button>
-      <span class="sep"></span>
-      <span id="viewTools" style="display:flex;gap:6px;flex-wrap:wrap">
+  <button class="btn sm" id="tSet" title="Settings" aria-label="Settings" aria-expanded="false" style="margin-left:auto;display:inline-flex;align-items:center;gap:6px"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>Settings</button>
+  <div id="setMenu" class="hide"><div id="viewTools">
         <button id="tRoof" aria-pressed="true">Roof</button>
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="false">Labels</button>
@@ -262,7 +260,18 @@ section,.pop,#editBar,#hov{border-color:#8791a1}
         <button id="tEdit" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
-      </span>
+      </div></div>
+  <button class="btn sm" id="tLog">Movement log</button><span id="sync" class="sync" style="margin-left:10px">Starting…</span>
+</header>
+<nav id="siteTabs" aria-label="Sites"></nav>
+<main>
+  <div id="stage">
+    <div id="loading">Loading warehouse model…</div>
+    <canvas id="c"></canvas>
+    <div class="tools">
+      <button id="t3d" class="ico" title="Warehouse 3D" aria-label="Warehouse 3D" aria-pressed="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7"/><path d="M7 16h10"/></svg></button>
+      <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
+      <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
     </div>
     <div class="legend" id="legend3d">
       <span><i class="dot" style="background:var(--ns)"></i>Received (plan)</span>
@@ -902,17 +911,23 @@ function decorate(v,u){
   for(let x=-L/2+1.2;x<L/2-0.3;x+=1.2){[1,-1].forEach(sg=>pts.push(x,0.5,sg*(W/2+0.012),x,H-0.04,sg*(W/2+0.012)))}
   for(let z=-W/2+1.2;z<W/2-0.3;z+=1.2){[1,-1].forEach(sg=>pts.push(sg*(L/2+0.012),0.5,z,sg*(L/2+0.012),H-0.04,z))}
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
-  d.add(new THREE.LineSegments(lg,v.seamMat));
-  const plane=(mat,w,h,x,y,sg)=>{const m=new THREE.Mesh(PLANE,mat);m.scale.set(w,h,1);m.position.set(x,y,sg*(W/2+0.02));if(sg<0)m.rotation.y=Math.PI;d.add(m);return m};
+  const sm=new THREE.LineSegments(lg,v.seamMat);sm.userData.part='clad';d.add(sm);
+  const plane=(mat,w,h,x,y,sg,part)=>{const m=new THREE.Mesh(PLANE,mat);m.userData.part=part||'door';m.scale.set(w,h,1);m.position.set(x,y,sg*(W/2+0.02));if(sg<0)m.rotation.y=Math.PI;d.add(m);return m};
   [1,-1].forEach(sg=>{
     // two ventilation louvres high on the wall
-    if(L>=5){plane(v.louvre,Math.min(1.1,L*0.12),0.85,-L*0.3,H-0.95,sg);plane(v.louvre,Math.min(2.0,L*0.2),0.95,-L*0.06,H-0.95,sg)}
+    if(L>=5){plane(v.louvre,Math.min(1.1,L*0.12),0.85,-L*0.3,H-0.95,sg,'louvre');plane(v.louvre,Math.min(2.0,L*0.2),0.95,-L*0.06,H-0.95,sg,'louvre')}
   });
   // double door with louvred leaves, on the +z side near one end
   if(L>=5&&W>=2){const dx=L*0.3,fr=plane(v.doorFrame,2.05,2.2,dx,1.55,1);
     [-1,1].forEach(k=>{plane(v.doorLeaf,0.9,2.05,dx+k*0.47,1.5,1).position.z+=0.012;plane(v.louvre,0.62,1.1,dx+k*0.47,1.15,1).position.z+=0.026;
-      const h=new THREE.Mesh(G_BOX,v.doorFrame);h.scale.set(0.05,0.3,0.05);h.position.set(dx-k*0.06,1.4,W/2+0.05);d.add(h)});
+      const h=new THREE.Mesh(G_BOX,v.doorFrame);h.scale.set(0.05,0.3,0.05);h.position.set(dx-k*0.06,1.4,W/2+0.05);h.userData.part='door';d.add(h)});
   }
+  // structural steel frame (shows once Structural Steel & Base Frame is done)
+  const bx=(x,y,z,sx,sy,sz)=>{const m=new THREE.Mesh(G_BOX,v.steel);m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.userData.part='frame';m.castShadow=true;d.add(m)};
+  const n=Math.max(1,Math.round(L/2.4)),sx=L/n,zz=W/2-0.1,t=0.14;
+  for(let k=0;k<=n;k++){const x=-L/2+0.07+k*(L-0.14)/n;[1,-1].forEach(sg=>bx(x,H/2,sg*zz,t,H,t))}
+  [1,-1].forEach(sg=>{bx(0,H-0.07,sg*zz,L,t,t);bx(0,0.5,sg*zz,L,t,t);bx(sg*(L/2-0.07),H-0.07,0,t,t,W);bx(sg*(L/2-0.07),0.5,0,t,t,W)});
+  const nz=Math.max(1,Math.round(W/2.4));for(let k=1;k<nz;k++){const z=-W/2+k*W/nz;[1,-1].forEach(sg=>bx(sg*(L/2-0.07),H/2,z,t,H,t))}
   // second, smaller access door on the far side
   if(L>=5&&W>=2)plane(v.doorLeaf,0.9,2.0,L*0.3,1.45,-1);
 }
@@ -931,9 +946,10 @@ function ensureView(u){
   const doorLeaf=new THREE.MeshStandardMaterial({color:0xbfc4c8,roughness:0.55,metalness:0.3,transparent:true,polygonOffset:true,polygonOffsetFactor:-1}),doorFrame=new THREE.MeshStandardMaterial({color:0x4b525a,roughness:0.6,metalness:0.4,transparent:true});
   dm.push(seamMat,louvre,doorLeaf,doorFrame);
   const dec=new THREE.Group();g.add(dec);
+  const steel=new THREE.MeshStandardMaterial({color:0x3b4452,roughness:0.5,metalness:0.6,transparent:true});dm.push(steel);
   const label=textSprite(u.id,{size:44,fg:'#1f2933',bg:'rgba(255,255,255,0.92)',height:0.95});label.userData.id=u.id;g.add(label);
   unitGroup.add(g);
-  v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
+  v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
 }
 function sync3d(){
   const L=layout();let ti=0;
@@ -955,6 +971,13 @@ function sync3d(){
     D[2].visible=false;
     D[3].scale.set(u.len+0.12,0.42,u.wid+0.12);D[3].position.set(off,lift+0.21,0);                                          // base frame (status colour)
     v.dm.forEach(m=>{m.opacity=Math.max(0.35,st.opacity);m.depthWrite=st.opacity>=1});
+    {const wk=workOf(u),has=k=>!!wk[k],cl=has('enclosure'),shown={frame:has('steel')&&!(cl&&has('qa')&&false),clad:cl,door:has('joinery'),louvre:has('pipework')};
+      v.dec.children.forEach(c=>{c.visible=shown[c.userData.part]!==false&&(c.userData.part?shown[c.userData.part]:true)});
+      D[0].visible=cl;D[1].visible=cl;                                   // roof + status band need cladding
+      D[3].visible=has('steel');                                       // base frame
+      if(!cl){v.mat.opacity=Math.min(v.mat.opacity,has('design')?0.14:0.07);v.mat.depthWrite=false}
+      v.edges.material.opacity=cl?1:(has('design')?0.8:0.45);v.edges.material.transparent=true;
+      v.phase=cl?'':has('steel')?'frame only':has('design')?'design done':'not started'}
     let s=shipped?truckSlot(ti++):L.slots.get(u.id);
     if(!s)s={x:0,z:0,rot:0};
     v.target=s;
@@ -1196,7 +1219,7 @@ function showTab(t){
   tab=t;$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');
-  $('viewTools').style.display=t==='3d'?'flex':'none';
+  $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
   $('legend3d').classList.toggle('hide',t!=='3d');
   if(t==='map'){requestAnimationFrame(()=>{if(!mv.init)fitMap();drawMap()})}
   else if(!picker)banner(placing?banner(''):'');
@@ -1624,6 +1647,8 @@ $('calMake').addEventListener('click',async()=>{
     await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:u.status,site:'',by:who||'schedule',at:nowIso(),note:'created from schedule'})}
   flash($('scanMsg'),todo.length+' plantrooms created from the schedule',true);
 });
+$('tSet').addEventListener('click',e=>{e.stopPropagation();const m=$('setMenu');m.classList.toggle('hide');$('tSet').setAttribute('aria-expanded',!m.classList.contains('hide'))});
+document.addEventListener('click',e=>{const m=$('setMenu');if(m&&!m.classList.contains('hide')&&!m.contains(e.target)&&e.target!==$('tSet')){m.classList.add('hide');$('tSet').setAttribute('aria-expanded','false')}});
 /* add + seed */
 $('add').addEventListener('click',async()=>{
   let id=cleanId($('nId').value);const m=$('addMsg');
