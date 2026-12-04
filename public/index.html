@@ -1411,19 +1411,26 @@ $('tlPlay').addEventListener('click',()=>{if(tlTimer){tlStop();return}
 function paintLay(){
   const n=[...units.values()].filter(u=>u.status==='not_started').length,ag=[...units.values()].filter(u=>u.status==='not_started'&&u.slot).length;
   const sc=n?layout().score:null;
-  $('layTxt').textContent=n?((layPreview?'Preview':ag?ag+' of '+n+' agreed':n+' to place')+(sc?' · boxed in '+sc.boxed+' · travel '+Math.round(sc.travel)+' m':'')):'Nothing to place';
+  $('layTxt').textContent=n?((layPreview?'Preview':ag?ag+' of '+n+' agreed':n+' to place')+(sc?' · boxed in '+sc.boxed+' · travel '+Math.round(sc.travel)+' m':'')+(layNote?' · '+layNote:'')):'Nothing to place';
   $('layOk').disabled=!n||(!layPreview&&ag===n);$('layClr').disabled=!ag&&!layPreview;
 }
-$('layRe').addEventListener('click',()=>{laySeed++;layPreview=true;if(!craneOn)setCranes(true);layoutCache={key:'',slots:new Map(),nofit:[]};refresh()});
+let laySaveT=null,layNote='';
+$('layRe').addEventListener('click',()=>{laySeed++;layPreview=true;layNote='';if(!craneOn)setCranes(true);layoutCache={key:'',slots:new Map(),nofit:[]};refresh();
+  clearTimeout(laySaveT);laySaveT=setTimeout(()=>$('layOk').click(),1200)});   // whatever layout is on screen is saved after a moment
 function setCranes(on){craneOn=on;$('layCr').classList.toggle('on',on);$('tCrane').setAttribute('aria-pressed',on);drawCranes()}
 $('layCr').addEventListener('click',()=>setCranes(!craneOn));
 $('tCrane').addEventListener('click',()=>setCranes(!craneOn));
 $('layOk').addEventListener('click',async()=>{
+  clearTimeout(laySaveT);layNote='Saving…';paintLay();
+  try{
   const L=layout();
   for(const u of [...units.values()].filter(u=>u.status==='not_started')){const s=L.slots.get(u.id);if(!s||s.nofit)continue;
     const slot={x:Math.round(s.x*100)/100,z:Math.round(s.z*100)/100,rot:s.rot?1:0};
     if(!u.slot||u.slot.x!==slot.x||u.slot.z!==slot.z||u.slot.rot!==slot.rot)await saveUnit(Object.assign({},u,{slot}))}
-  layPreview=false;layoutCache={key:'',slots:new Map(),nofit:[]};refresh();
+  layPreview=false;layNote='Layout saved';
+  }catch(e){layNote='NOT saved – check connection and press Agree';console.error(e)}
+  layoutCache={key:'',slots:new Map(),nofit:[]};refresh();
+  if(layNote==='Layout saved')setTimeout(()=>{if(layNote==='Layout saved'){layNote='';paintLay()}},4000);
 });
 $('layClr').addEventListener('click',async()=>{
   for(const u of [...units.values()].filter(u=>u.slot&&u.status==='not_started')){const n=Object.assign({},u);delete n.slot;await saveUnit(n)}
