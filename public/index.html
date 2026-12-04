@@ -179,6 +179,11 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 .calbar{position:absolute;top:7px;height:20px;border-radius:5px;color:#fff;font-size:11px;line-height:20px;padding-left:6px;box-sizing:border-box;overflow:hidden;white-space:nowrap}
 .calnow{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #dc2626;z-index:2;pointer-events:none}
 
+.calsum{width:100%;font-weight:600;color:var(--ink);font-size:13px;order:5}
+.calcap.act{background:#e0e7ff;color:#3730a3}
+.calcap.act.hi{background:#fef3c7;color:#92400e}
+.calcap.act.over{background:#fee2e2;color:#b91c1c}
+
 </style>
 </head>
 <body>
@@ -215,7 +220,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
     <div id="banner" class="banner hide"></div>
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
-    <div id="cal"><div class="calhd"><b>Programme</b><span class="muted">Modular Solutions capacity planner · weekly shed loading</span>
+    <div id="cal"><div class="calhd"><b>Programme</b><span class="muted">Modular Solutions capacity planner · weekly shed loading</span><b id="calSum" class="calsum"></b>
       <span class="calkey"><i style="background:#2563eb"></i>Live<i style="background:#f59e0b"></i>Tender<i style="background:#94a3b8"></i>Complete</span>
       <label class="btn calimp">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
@@ -1500,7 +1505,7 @@ function parseProgramme(text){
 let prog=[];
 function mondayIso(d){const x=new Date(d);x.setUTCHours(0,0,0,0);x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10)}
 function renderCal(){
-  const body=$('calBody');if(!body||tab!=='cal')return;body.textContent='';
+  const body=$('calBody'),sum=$('calSum');if(!body||tab!=='cal')return;body.textContent='';
   const cap=prog.find(p=>p.kind==='capacity'),ps=prog.filter(p=>p.kind==='project').sort((a,b)=>a.id<b.id?-1:1);
   if(!cap||!cap.weeks||!cap.weeks.length){body.appendChild(el('div','muted','No programme loaded yet. Use Import CSV (the Capacity tab saved as CSV).'));return}
   const W=cap.weeks,CW=30,LW=190,idx=d=>W.indexOf(d),today=mondayIso(new Date());
@@ -1517,8 +1522,26 @@ function renderCal(){
   const rc=el('div','calrow');rc.appendChild(el('div','callab','Shed loading / capacity'));const tc=el('div','caltrack');tc.style.width=W.length*CW+'px';
   W.forEach((w,i)=>{const L=cap.loading[i],C=cap.capacity[i];if(L==null||C==null)return;const over=L>C,c=el('div','calcap'+(over?' over':L>=C*0.8?' hi':''),String(L));c.style.left=i*CW+'px';c.title=w+': '+L+' of '+C+' spaces in use'+(over?' - OVER capacity':'');tc.appendChild(c)});
   rc.appendChild(tc);grid.appendChild(rc);
+  // actual plantrooms in the warehouse, from the tracker (Started -> Sent for delivery)
+  const SD=stageDates(),nowT=Date.now();
+  const whCount=W.map(()=>0);
+  [...units.values()].forEach(u=>{
+    const st=LEGACY[u.status]||u.status,d=SD.get(u.id)||{};
+    if(st==='not_started'&&!d.started)return;
+    const t0=d.started?+d.started:(u.updatedAt?+new Date(u.updatedAt):nowT);
+    const inNow=st==='started'||st==='built';
+    const t1=inNow?Infinity:(d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):t0));
+    W.forEach((w,i)=>{const ws=+new Date(w),we=ws+7*864e5;if(ws>nowT)return;
+      if(nowT>=ws&&nowT<we){if(inNow)whCount[i]++}else if(t0<=ws&&t1>ws)whCount[i]++})});
+  const ra=el('div','calrow');ra.appendChild(el('div','callab','In warehouse now (tracker)'));const ta=el('div','caltrack');ta.style.width=W.length*CW+'px';
+  W.forEach((w,i)=>{if(+new Date(w)>nowT)return;const A=whCount[i],L=cap.loading[i],C=cap.capacity[i];
+    const c=el('div','calcap act'+(C!=null&&A>C?' over':L!=null&&A>L?' hi':''),String(A));c.style.left=i*CW+'px';
+    c.title=w+': '+A+' plantroom'+(A===1?'':'s')+' in the warehouse (planned '+(L==null?'-':L)+', capacity '+(C==null?'-':C)+')';ta.appendChild(c)});
+  ra.appendChild(ta);grid.appendChild(ra);
+  const A0=whCount[ti],L0=cap.loading[ti],C0=cap.capacity[ti];
+  sum.textContent='This week: '+A0+' plantroom'+(A0===1?'':'s')+' in the warehouse · planned '+(L0==null?'-':L0)+' · capacity '+(C0==null?'-':C0)+(L0!=null&&A0>L0?' · '+(A0-L0)+' ahead of programme':L0!=null&&A0<L0?' · '+(L0-A0)+' behind programme':'');
   // matching tracker plantrooms
-  const us=[...allUnits.values()];
+  const us=[...units.values()];
   ps.forEach(p=>{
     const r=el('div','calrow');const lab=el('div','callab');lab.appendChild(el('b','',p.title));
     lab.appendChild(el('span','calsub',[p.detail,p.client].filter(Boolean).join(' · ')));
