@@ -269,6 +269,11 @@ body:not(.admin) .calplan .h{display:none}
 .calrow.gr:hover .callab{background:#f6f8fb}
 .calrow.gr.sel .callab{background:#eef2ff}
 
+.tlbar{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;gap:10px;align-items:center;padding:8px 10px;background:rgba(255,255,255,.95);border-top:1px solid var(--line);font-size:12px}
+.tlbar input[type=range]{flex:1;min-width:120px;accent-color:#2563eb}
+.tlbar #tlTxt{min-width:230px;font-weight:600}
+.legend{bottom:56px}
+
 </style>
 </head>
 <body>
@@ -292,6 +297,7 @@ body:not(.admin) .calplan .h{display:none}
   <div id="stage">
     <div id="loading">Loading warehouse model…</div>
     <canvas id="c"></canvas>
+    <div id="tl" class="tlbar"><button id="tlPlay" class="btn sm" title="Play forward day by day">&#9654;</button><button id="tlNow" class="btn sm" title="Back to today">Today</button><input id="tlR" type="range" min="0" max="60" value="0" step="1" aria-label="Planned date"><span id="tlTxt"></span></div>
     <div class="tools">
       <button id="t3d" class="ico" title="Warehouse 3D" aria-label="Warehouse 3D" aria-pressed="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7"/><path d="M7 16h10"/></svg></button>
       <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
@@ -1070,11 +1076,12 @@ function ensureView(u){
   v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,pipeF,pipeR,lagM,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
 }
 function sync3d(){
+  if(typeof paintTl==='function')paintTl();
   const L=layout();let ti=0;
   views.forEach((v,id)=>{if(!units.has(id)){unitGroup.remove(v.group);views.delete(id)}});
   [...units.values()].sort((a,b)=>a.id<b.id?-1:1).forEach(u=>{
     const v=ensureView(u),st=STATUS[u.status];
-    v.group.visible=u.status!=='complete'&&u.status!=='on_site';
+    v.group.visible=viewT==null?(u.status!=='complete'&&u.status!=='on_site'):timeOn(u);
     v.mat.color.setHex(PANEL);v.dm[1].color.setHex(st.color);v.dm[3].color.setHex(st.color);decorate(v,u);
     v.mat.opacity=st.opacity;v.mat.depthWrite=st.opacity>=1;
     const shipped=u.status==='shipped';
@@ -1098,7 +1105,7 @@ function sync3d(){
       v.edges.material.opacity=cl?1:0.45;v.edges.material.transparent=true;
       v.phase=cl?'':has('steel')?'frame only':'not started'}
     let s=shipped?truckSlot(ti++):L.slots.get(u.id);
-    if(s&&s.shared&&selected!==u.id)v.group.visible=false;
+    if(s&&s.shared&&selected!==u.id&&viewT==null)v.group.visible=false;
     if(!s)s={x:0,z:0,rot:0};
     v.target=s;
     if(v.fresh){v.group.position.set(s.x,0,s.z);v.group.rotation.y=s.rot;v.fresh=false}
@@ -1346,7 +1353,7 @@ function showTab(t){
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
-  $('legend3d').classList.toggle('hide',t!=='3d');if(typeof drawCranes==='function')drawCranes();$('lay').style.display=t==='3d'?'flex':'none';
+  $('legend3d').classList.toggle('hide',t!=='3d');if(typeof drawCranes==='function')drawCranes();$('lay').style.display=t==='3d'?'flex':'none';$('tl').style.display=t==='3d'?'flex':'none';
   if(t==='map'){requestAnimationFrame(()=>{if(!mv.init)fitMap();drawMap()})}
   else if(!picker)banner(placing?banner(''):'');
   if(t==='3d'&&!placing&&!picker)banner('');
@@ -1367,7 +1374,7 @@ function drawCranes(){
   [[0,(F.x0+mid)/2,'Crane 1'],[1,(mid+F.x1)/2,'Crane 2']].forEach(c=>{const t=textSprite(c[2],{size:40,fg:'#1f2933',bg:'rgba(255,255,255,0.85)',height:2.2});t.position.set(c[1],0.6,F.z1-1.2);craneGroup.add(t)});
   DOORS.forEach(d=>{const h=craneHalf(dPos(d).x),w=dWall(d),c=h?0xf59e0b:0x3b82f6;if(w==='s')pl(d[0],d[1],F.z0-1.6,F.z0,c,0.7,0.07);else if(w==='e')pl(F.x1,F.x1+1.6,d[0],d[1],c,0.7,0.07);else pl(F.x0-1.6,F.x0,d[0],d[1],c,0.7,0.07)});
   const L=layout(),ents=[];
-  units.forEach(u=>{if(u.status!=='not_started'&&!(inWh(u)))return;const s=L.slots.get(u.id);if(!s||s.nofit||(s.shared&&selected!==u.id))return;
+  units.forEach(u=>{if(u.status!=='not_started'&&!(inWh(u)))return;if(viewT!=null&&!timeOn(u))return;const s=L.slots.get(u.id);if(!s||s.nofit||(s.shared&&selected!==u.id))return;
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
   const dateTxt=u=>{const sp=spanOf(u);const f=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});return f(sp[0])+' \u2192 '+f(sp[1]-D1)};
   ents.sort((a,b)=>a.u.id<b.u.id?-1:1);
@@ -1382,6 +1389,24 @@ function drawCranes(){
     const dot=new THREE.Mesh(new THREE.CircleGeometry(0.5,16),new THREE.MeshBasicMaterial({color:bad?0xdc2626:c,depthTest:false}));dot.rotation.x=-Math.PI/2;dot.position.set(cx,y+0.02,cz);dot.renderOrder=11;craneGroup.add(dot);
     const t=textSprite((bad?'\u26A0 ':'')+P.u.id+'  '+dateTxt(P.u),{size:36,fg:'#fff',bg:bad?'#dc2626':css,height:1.0});t.position.set(cx,UNIT_H+2.3,cz);craneGroup.add(t)});
 }
+/* ---------- planned-date line along the bottom of the viewer: scrub forward to see who is in the warehouse and where ---------- */
+let viewT=null,tlTimer=null;
+const dayOf=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
+function timeOn(u){if(viewT==null)return true;if(u.status!=='not_started'&&!inWh(u))return false;const sp=spanOf(u);return dayOf(sp[0])<=viewT&&viewT<dayOf(sp[1])+D1}
+function tlDays(){let mx=Date.now()+28*D1;units.forEach(u=>{if(u.status==='not_started'||inWh(u))mx=Math.max(mx,spanOf(u)[1])});return Math.max(7,Math.min(400,Math.ceil((mx-dayOf(Date.now()))/D1)+3))}
+function paintTl(){
+  const r=$('tlR'),n=tlDays();if(+r.max!==n)r.max=n;
+  const d=+r.value;viewT=d===0?null:dayOf(Date.now())+d*D1;
+  const cnt=[...units.values()].filter(u=>viewT==null?(u.status==='not_started'||inWh(u)?(u.status!=='not_started'):false):timeOn(u)).length;
+  $('tlTxt').textContent=viewT==null?'Today · '+cnt+' in the warehouse':new Date(viewT).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · '+cnt+' planned in the warehouse';
+  $('tlNow').disabled=viewT==null;
+}
+function tlStop(){if(tlTimer){clearInterval(tlTimer);tlTimer=null}$('tlPlay').innerHTML='&#9654;'}
+$('tlR').addEventListener('input',()=>{tlStop();sync3d();drawCranes()});
+$('tlNow').addEventListener('click',()=>{tlStop();$('tlR').value=0;sync3d();drawCranes()});
+$('tlPlay').addEventListener('click',()=>{if(tlTimer){tlStop();return}
+  const r=$('tlR');if(+r.value>=+r.max)r.value=0;$('tlPlay').innerHTML='&#10074;&#10074;';
+  tlTimer=setInterval(()=>{if(+r.value>=+r.max){tlStop();return}r.value=+r.value+1;sync3d();drawCranes()},350)});
 /* ---------- layout bar: pick one of three generated layouts, agree it, or drag a plantroom to adjust ---------- */
 function paintLay(){
   const n=[...units.values()].filter(u=>u.status==='not_started').length,ag=[...units.values()].filter(u=>u.status==='not_started'&&u.slot).length;
