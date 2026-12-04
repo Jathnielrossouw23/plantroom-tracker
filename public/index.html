@@ -229,6 +229,8 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 .calplan:hover{background:#7d8aa0}
 .calplan{z-index:0}
 button,.btn,.chip,.tools button,.mapctl button,.calimp,label.btn{border-radius:0 !important}
+button,.btn,.chip,.tools button,.mapctl button,input[type=text],select{border-color:#6b7482 !important}
+section{border-color:#aab1bc}
 
 </style>
 </head>
@@ -915,7 +917,7 @@ function ensureView(u){
   const truck=makeTruck();truck.visible=false;g.add(truck);
   const mat=new THREE.MeshStandardMaterial({color:PANEL,roughness:0.6,metalness:0.15,transparent:true});
   const mesh=new THREE.Mesh(cube,mat);mesh.userData.id=u.id;g.add(mesh);
-  const edges=new THREE.LineSegments(cubeEdges,new THREE.LineBasicMaterial({color:0x2f3846,transparent:true,opacity:0.6}));g.add(edges);
+  const edges=new THREE.LineSegments(cubeEdges,new THREE.LineBasicMaterial({color:0x0b1220,transparent:true,opacity:1}));g.add(edges);
   const dm=[0x5b6675,0xdde2e8,0x2f3846,0x48515e].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:0.7,metalness:0.2,transparent:true}));
   const det=[0,1,2,3].map(i=>{const m=new THREE.Mesh(i===0?ROOF_G:cube,dm[i]);m.castShadow=true;g.add(m);return m});
   dm[0].color.setHex(0x8e959c);dm[0].roughness=0.55;
@@ -953,7 +955,7 @@ function sync3d(){
     v.target=s;
     if(v.fresh){v.group.position.set(s.x,0,s.z);v.group.rotation.y=s.rot;v.fresh=false}
   });
-  views.forEach((v,id)=>{const on=id===selected;v.mat.emissive.setHex(on?0x4455aa:0x000000);v.edges.material.color.setHex(on?0x1d4ed8:0x1c2430)});
+  views.forEach((v,id)=>{const on=id===selected;v.mat.emissive.setHex(on?0x4455aa:0x000000);v.edges.material.color.setHex(on?0x1d4ed8:0x0b1220)});
 }
 let labelsOn=false,hoverId=null,focusT=null,homePlaced=false,tab='3d';
 let lastT=performance.now();
