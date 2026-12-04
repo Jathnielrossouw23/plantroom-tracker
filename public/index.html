@@ -477,7 +477,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();
 (function(){const c=document.createElement('canvas');c.width=2;c.height=256;const x=c.getContext('2d'),gr=x.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#8fb8e0');gr.addColorStop(0.55,'#cfe0ef');gr.addColorStop(1,'#eef3f8');x.fillStyle=gr;x.fillRect(0,0,2,256);scene.background=new THREE.CanvasTexture(c)})();
-scene.fog=new THREE.Fog(0xdfe7ef,260,820);
+scene.background=new THREE.Color(0xf4f6f8);scene.fog=null;
 const camera=new THREE.PerspectiveCamera(45,1,0.5,1200);
 const HOME={dir:new THREE.Vector3(0.18,0.62,-0.78).normalize(),target:new THREE.Vector3(2,0,-6),pos:new THREE.Vector3()};
 function placeHome(){const a=Math.max(0.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));const span=Math.max(FLOOR.x1-FLOOR.x0,(FLOOR.z1-FLOOR.z0)*1.3)*1.4;HOME.target.set(0,0,(FLOOR.z0+FLOOR.z1)/2-10);const d=Math.min(400,Math.max(45,span/(0.828*a)));HOME.pos.copy(HOME.target).addScaledVector(HOME.dir,d)}
@@ -887,7 +887,7 @@ toggle($('tRoof'),on=>layers.roof.forEach(o=>o.visible=on));
 toggle($('tWalls'),on=>layers.walls.forEach(o=>o.visible=on));
 toggle($('tLabels'),on=>{labelsOn=on});
 const groundMap=ground.material.map;
-function setScenery(on){sceneryGroup.visible=on;ground.material.map=on?groundMap:null;ground.material.color.set(on?0xffffff:0xe3e7ec);ground.material.needsUpdate=true}
+function setScenery(on){ground.visible=false;sceneryGroup.visible=on;ground.material.map=on?groundMap:null;ground.material.color.set(on?0xffffff:0xe3e7ec);ground.material.needsUpdate=true}
 setScenery(false);
 toggle($('tZone'),on=>{zoneGroup.visible=on});
 $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null});
