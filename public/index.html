@@ -257,6 +257,12 @@ body:not(.admin) .calplan .h{display:none}
 .lockb{margin-left:8px;border:0 !important;background:transparent;font-size:13px;opacity:.28;cursor:pointer;padding:2px 4px}
 .lockb:hover{opacity:.8}
 
+#lay{position:absolute;left:10px;top:54px;z-index:3;display:flex;gap:6px;align-items:center;font-size:12px}
+#lay span{background:rgba(255,255,255,.92);border:1px solid var(--line);padding:5px 8px}
+#lay button{border:1px solid var(--line);background:rgba(255,255,255,.92);padding:5px 10px;font:inherit;cursor:pointer}
+#lay button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#lay button:disabled{opacity:.45;cursor:default}
+
 </style>
 </head>
 <body>
@@ -284,6 +290,7 @@ body:not(.admin) .calplan .h{display:none}
       <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
       <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
     </div>
+    <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="lay0" data-v="0" title="Layout 1: earliest-finishing nearest the doors">1</button><button id="lay1" data-v="1" title="Layout 2: same, with extra working room">2</button><button id="lay2" data-v="2" title="Layout 3: shares the load between the two cranes">3</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
     <div class="legend" id="legend3d">
       <span><i class="dot" style="background:var(--ns)"></i>Received (plan)</span>
       <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
@@ -548,35 +555,70 @@ function useCfg(v){
   layoutCache={key:'',slots:new Map(),nofit:[]};
 }
 let layoutCache={key:'',slots:new Map(),nofit:[]};
-function layout(){
-  const arr=[...units.values()];
-  const key=arr.map(u=>[u.id,u.status,u.len,u.wid,u.pos?u.pos.x+','+u.pos.z+','+u.pos.rot:''].join(':')).sort().join('|');
-  if(key===layoutCache.key)return layoutCache;
-  const slots=new Map(),nofit=[];
-  const placed=lockedRects(null);
-  arr.filter(u=>inWh(u)&&u.pos).forEach(u=>slots.set(u.id,{x:u.pos.x,z:u.pos.z,rot:u.pos.rot?Math.PI/2:0}));
-  // started units with no saved spot: treat as planned
-  const planned=arr.filter(u=>u.status==='not_started'||(inWh(u)&&!u.pos));
-  planned.sort((a,b)=>(b.len*b.wid)-(a.len*a.wid)||(a.id<b.id?-1:1));
-  const blockers=OBST.concat(KEEP_CLEAR);
-  let ov=0;
-  planned.forEach(u=>{
-    let done=false;
-    for(let x=FLOOR.x0+WALL_MARGIN;x<=FLOOR.x1&&!done;x+=STEP){
-      for(let z=FLOOR.z1-WALL_MARGIN;z>=FLOOR.z0&&!done;z-=STEP){
+/* Overhead cranes (site knowledge): two cranes, each covering half the warehouse length. A plantroom is lifted by the crane
+   of the half it sits in and is loaded onto a truck at a door in that same half. The cranes lift straight toward the door wall,
+   so a plantroom must not be boxed in by one that finishes later (that one would have to be moved out first). */
+const CRANES=2;
+let layoutVariant=0;
+const finishOf=u=>{try{return planOf(u).p1}catch(e){return 0}};
+const craneHalf=x=>x<(FLOOR.x0+FLOOR.x1)/2?0:1;
+const doorsIn=h=>DOORS.filter(d=>craneHalf((d[0]+d[1])/2)===h).map(d=>(d[0]+d[1])/2);
+function laneOf(r){return [r[0],r[1],FLOOR.z0-1,r[2]]}            // swept footprint toward the door wall (south, z falling)
+function slotValid(u,sl,placed,blockers,gap){
+  const rot=sl.rot?1:0,r=fp(sl.x,sl.z,rot,u.len,u.wid);
+  return inFloor(r)&&!blockers.some(o=>hit(r,o,0.2))&&!placed.some(p=>hit(r,p,gap));
+}
+function genPlace(planned,fixed,variant){
+  const gap=variant===1?1.6:GAP,mid=(FLOOR.x0+FLOOR.x1)/2,blockers=OBST.concat(KEEP_CLEAR);
+  const placed=fixed.map(f=>({r:f.r,f:f.f}));          // {r:rect,f:finish}
+  const load=[0,0],out=new Map(),nofit=[];
+  const order=planned.slice().sort((a,b)=>finishOf(a)-finishOf(b)||(b.len*b.wid)-(a.len*a.wid)||(a.id<b.id?-1:1));
+  const dh=[doorsIn(0),doorsIn(1)];
+  order.forEach(u=>{
+    const f=finishOf(u);let best=null;
+    for(let x=FLOOR.x0+WALL_MARGIN;x<=FLOOR.x1;x+=1){
+      for(let z=FLOOR.z1-WALL_MARGIN;z>=FLOOR.z0;z-=1){
         for(const rot of [0,1]){
-          const sx=rot?u.wid:u.len,sz=rot?u.len:u.wid;
-          const r=[x,x+sx,z-sz,z];
+          const sx=rot?u.wid:u.len,sz=rot?u.len:u.wid,r=[x,x+sx,z-sz,z];
           if(!inFloor(r))continue;
           if(blockers.some(o=>hit(r,o,0.2)))continue;
-          if(placed.some(p=>hit(r,p,GAP)))continue;
-          placed.push(r);slots.set(u.id,{x:x+sx/2,z:z-sz/2,rot:rot?Math.PI/2:0});done=true;break;
+          if(placed.some(p=>hit(r,p.r,gap)))continue;
+          const cx=(r[0]+r[1])/2,cz=(r[2]+r[3])/2,h=craneHalf(cx),dl=dh[h].length?dh[h]:DOORS.map(d=>(d[0]+d[1])/2);
+          let c=Math.min(...dl.map(dx=>Math.abs(cx-dx)))+(cz-FLOOR.z0)*(variant===2?0.4:1.4);     // crane travel to the nearest door of its half
+          if(r[0]<mid&&r[1]>mid)c+=400;                                          // would straddle the two cranes
+          if(variant===2)c+=load[h]*9;                                         // spread the work between the cranes
+          const ln=laneOf(r);
+          placed.forEach(p=>{
+            if(p.f>=f&&hit(ln,p.r,0))c+=300;                                     // this one would be boxed in by a later finisher? (p later than me)
+            if(p.f<f&&hit(laneOf(p.r),r,0))c+=300;                               // I would box in an earlier finisher
+          });
+          if(!best||c<best.c)best={c,r,rot,h};
         }
       }
     }
-    if(!done){nofit.push(u.id);slots.set(u.id,{x:-40+8*(ov++%12),z:15+Math.floor(ov/12)*6,rot:0,nofit:true})}
+    if(best){placed.push({r:best.r,f});load[best.h]+=1;out.set(u.id,{x:(best.r[0]+best.r[1])/2,z:(best.r[2]+best.r[3])/2,rot:best.rot?Math.PI/2:0})}
+    else nofit.push(u.id);
   });
-  layoutCache={key,slots,nofit};return layoutCache;
+  return {out,nofit};
+}
+function layout(){
+  const arr=[...units.values()];
+  const key=layoutVariant+'#'+arr.map(u=>[u.id,u.status,u.len,u.wid,u.pos?u.pos.x+','+u.pos.z+','+u.pos.rot:'',u.slot?u.slot.x+','+u.slot.z+','+u.slot.rot:'',u.status==='not_started'?finishOf(u):''].join(':')).sort().join('|');
+  if(key===layoutCache.key)return layoutCache;
+  const slots=new Map();
+  const fixed=arr.filter(u=>inWh(u)&&u.pos).map(u=>({r:fp(u.pos.x,u.pos.z,u.pos.rot?1:0,u.len,u.wid),f:finishOf(u)}));
+  arr.filter(u=>inWh(u)&&u.pos).forEach(u=>slots.set(u.id,{x:u.pos.x,z:u.pos.z,rot:u.pos.rot?Math.PI/2:0}));
+  // started units with no saved spot are treated as planned
+  const planned=arr.filter(u=>u.status==='not_started'||(inWh(u)&&!u.pos));
+  const blockers=OBST.concat(KEEP_CLEAR),agreed=[],free=[];
+  planned.forEach(u=>{
+    if(u.status==='not_started'&&u.slot&&slotValid(u,u.slot,fixed.concat(agreed).map(p=>p.r),blockers,0.4)){
+      const r=fp(u.slot.x,u.slot.z,u.slot.rot?1:0,u.len,u.wid);agreed.push({r,f:finishOf(u)});slots.set(u.id,{x:u.slot.x,z:u.slot.z,rot:u.slot.rot?Math.PI/2:0,agreed:true})}
+    else free.push(u)});
+  const g=genPlace(free,fixed.concat(agreed),layoutVariant);
+  g.out.forEach((v,id)=>slots.set(id,v));
+  let ov=0;g.nofit.forEach(id=>slots.set(id,{x:-40+8*(ov++%12),z:15+Math.floor(ov/12)*6,rot:0,nofit:true}));
+  layoutCache={key,slots,nofit:g.nofit};return layoutCache;
 }
 function truckSlot(i){if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());
   const TL=19,TW=6,W=YARD.x1-YARD.x0,cols=Math.max(1,Math.floor(W/TL)),row=Math.floor(i/cols),k=i%cols; // a truck is ~17 m x 3.2 m: one per cell, never shared
@@ -1247,7 +1289,7 @@ function showTab(t){
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
-  $('legend3d').classList.toggle('hide',t!=='3d');
+  $('legend3d').classList.toggle('hide',t!=='3d');$('lay').style.display=t==='3d'?'flex':'none';
   if(t==='map'){requestAnimationFrame(()=>{if(!mv.init)fitMap();drawMap()})}
   else if(!picker)banner(placing?banner(''):'');
   if(t==='3d'&&!placing&&!picker)banner('');
@@ -1256,6 +1298,50 @@ $('t3d').addEventListener('click',()=>{picker=null;showTab('3d')});
 $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 
+/* ---------- layout bar: pick one of three generated layouts, agree it, or drag a plantroom to adjust ---------- */
+function paintLay(){
+  const n=[...units.values()].filter(u=>u.status==='not_started').length,ag=[...units.values()].filter(u=>u.status==='not_started'&&u.slot).length;
+  $('layTxt').textContent=n?(ag?ag+' of '+n+' agreed':n+' to place'):'Nothing to place';
+  [0,1,2].forEach(i=>$('lay'+i).classList.toggle('on',layoutVariant===i));
+  $('layOk').disabled=!n;$('layClr').disabled=!ag;
+}
+[0,1,2].forEach(i=>$('lay'+i).addEventListener('click',()=>{layoutVariant=i;layoutCache={key:'',slots:new Map(),nofit:[]};refresh();paintLay()}));
+$('layOk').addEventListener('click',async()=>{
+  const L=layout();
+  for(const u of [...units.values()].filter(u=>u.status==='not_started')){const s=L.slots.get(u.id);if(!s||s.nofit)continue;
+    const slot={x:Math.round(s.x*100)/100,z:Math.round(s.z*100)/100,rot:s.rot?1:0};
+    if(!u.slot||u.slot.x!==slot.x||u.slot.z!==slot.z||u.slot.rot!==slot.rot)await saveUnit(Object.assign({},u,{slot}))}
+  paintLay();
+});
+$('layClr').addEventListener('click',async()=>{
+  for(const u of [...units.values()].filter(u=>u.slot&&u.status==='not_started')){const n=Object.assign({},u);delete n.slot;await saveUnit(n)}
+  layoutCache={key:'',slots:new Map(),nofit:[]};refresh();paintLay();
+});
+let layDrag=null;
+canvas.addEventListener('pointerdown',e=>{
+  if(!document.body.classList.contains('admin')||edit.on||placing||tab!=='3d'||e.button!==0)return;
+  const r=canvas.getBoundingClientRect(),m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(m,camera);
+  const h=rc.intersectObjects([...views.values()].filter(v=>v.group.visible).map(v=>v.mesh),false)[0];if(!h)return;
+  const u=units.get(h.object.userData.id);if(!u||u.status!=='not_started')return;
+  const p=groundPt(e);if(!p)return;const s=layout().slots.get(u.id);if(!s)return;
+  controls.enabled=false;layDrag={id:u.id,dx:s.x-p.x,dz:s.z-p.z,old:u.slot?Object.assign({},u.slot):null,rot:s.rot?1:0,moved:0,sx:e.clientX,sy:e.clientY};
+},true);
+window.addEventListener('pointermove',e=>{
+  if(!layDrag)return;const u=units.get(layDrag.id);if(!u)return;
+  layDrag.moved=Math.abs(e.clientX-layDrag.sx)+Math.abs(e.clientY-layDrag.sy);if(layDrag.moved<5)return;
+  const p=groundPt(e);if(!p)return;
+  u.slot={x:Math.round((p.x+layDrag.dx)*2)/2,z:Math.round((p.z+layDrag.dz)*2)/2,rot:layDrag.rot};
+  sync3d();
+});
+window.addEventListener('pointerup',async()=>{
+  if(!layDrag)return;const d=layDrag;layDrag=null;controls.enabled=true;
+  const u=units.get(d.id);if(!u||d.moved<5)return;
+  const others=[...units.values()].filter(x=>x.id!==u.id&&x.status==='not_started'&&x.slot).map(x=>fp(x.slot.x,x.slot.z,x.slot.rot?1:0,x.len,x.wid)).concat(lockedRects(null));
+  if(!slotValid(u,u.slot,others,OBST.concat(KEEP_CLEAR),0.4)){
+    if(d.old)u.slot=d.old;else delete u.slot;layoutCache={key:'',slots:new Map(),nofit:[]};sync3d();
+    flash($('scanMsg'),'That spot overlaps something or is outside the usable floor',false);return}
+  await saveUnit(Object.assign({},u));
+});
 /* ---------- site map ---------- */
 const mv={ox:0,oy:0,size:1024,init:false};
 let LAND=[],landProj=[];
@@ -1576,7 +1662,7 @@ function paintSeg(){
   $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
-function refresh(){if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
+function refresh(){if(typeof paintLay==='function')paintLay();if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
 function select(id,focus){
   selected=id;pendingStatus=null;refresh();
   const v=views.get(id),u=units.get(id);
