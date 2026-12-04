@@ -219,6 +219,8 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 .callab1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
 .calrow.gr .callab{padding-top:3px}
 
+.calpick{font-size:11px;max-width:170px;padding:1px 2px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#475467}
+
 </style>
 </head>
 <body>
@@ -1766,7 +1768,10 @@ function renderCal(){
     const i=info.get(u.id),wk=workOf(u),n=WORKSTREAMS.filter(x=>wk[x[0]]).length;
     const r=el('div','calrow gr'+(u.id===selected?' sel':''));
     const lab=el('div','callab');const l1=el('div','callab1');l1.appendChild(el('b','',u.id));l1.appendChild(document.createTextNode('  '+dispName(u)));if(u.job)l1.appendChild(el('span','loc',' · '+u.job));lab.appendChild(l1);
-    lab.appendChild(el('span','calsub',planNote(u,i.pl,SD)));r.appendChild(lab);
+    if(i.pl)lab.appendChild(el('span','calsub',planNote(u,i.pl,SD)));
+    else{const sel=document.createElement('select');sel.className='calpick';const o0=document.createElement('option');o0.value='';o0.textContent='Link to schedule…';sel.appendChild(o0);
+      [...new Set(prog.filter(p=>p.kind==='project').map(p=>p.title))].forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t;sel.appendChild(o)});
+      sel.addEventListener('click',e=>e.stopPropagation());sel.addEventListener('change',()=>{if(sel.value)saveUnit(Object.assign({},u,{project:sel.value}))});lab.appendChild(sel)}r.appendChild(lab);
     const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
     if(i.pl){const pb=el('div','calplan');pb.style.left=X(i.pl.p0)+'px';pb.style.width=Math.max(4,X(i.pl.p1)-X(i.pl.p0))+'px';pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY);tr.appendChild(pb)}
     const overdue=i.st!=='shipped'&&i.pl&&now>i.pl.p1,col=i.st==='shipped'?'#64748b':overdue?'#dc2626':'#2563eb';
