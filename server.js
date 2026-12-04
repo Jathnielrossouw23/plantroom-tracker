@@ -72,6 +72,10 @@ async function geo(q){
     const a=await r.json();return a&&a[0]?{lat:+a[0].lat,lon:+a[0].lon,label:a[0].display_name}:null;
   });
 }
+const WH={lat:54.6713261,lon:-5.972174};
+const dayKey=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Europe/London'});
+const distM=(a,b)=>{const R=6371000,t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dn=t(b.lon-a.lon),h=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const MIN_AWAY=300,MIN_MOVE=30;
 app.post('/api/scan/:id',guard,async(req,res)=>{
   try{
     const id=String(req.params.id||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
@@ -83,8 +87,20 @@ app.post('/api/scan/:id',guard,async(req,res)=>{
     if(u.updatedAt&&Date.now()-new Date(u.updatedAt).getTime()<8000&&u.updatedBy==='phone scan')
       return res.json({ok:true,repeat:true,id,name:u.name||'',to:from,label:LABEL[from],msg:id+' was just updated'});
     const g=body.gps&&isFinite(body.gps.lat)&&isFinite(body.gps.lon)?body.gps:null;
-    if((nx==='on_site'||nx==='complete')&&!g&&!body.noGps)return res.json({ok:true,needGps:true,id,name:u.name||'',to:nx,label:LABEL[nx]});
-    const now=new Date().toISOString(),next=Object.assign({},u,{status:nx,updatedAt:now,updatedBy:'phone scan'});
+    if((nx==='on_site'||nx==='complete')&&!g)return res.json({ok:true,needGps:true,id,name:u.name||'',to:nx,label:LABEL[nx]});
+    const now=new Date().toISOString();
+    const placed=nx==='on_site'&&!!body.placed;
+    if(nx==='started'||nx==='built'){
+      if(u.lastAdvanceAt&&dayKey(u.lastAdvanceAt)===dayKey(now))
+        return res.json({ok:false,msg:id+' was already updated today. One update per day.'});
+    }
+    if(nx==='on_site'||nx==='complete'){
+      if(!g)return res.json({ok:false,msg:'Location needed. Turn on location and scan again.'});
+      if(nx==='on_site'&&distM(g,WH)<MIN_AWAY)return res.json({ok:false,msg:'Still at the warehouse. Scan again on site.'});
+      if(nx==='complete'&&u.arrived&&isFinite(u.arrived.lat)&&distM(g,u.arrived)<MIN_MOVE)return res.json({ok:false,msg:'Same location as arrival. Move the plantroom into position, then scan.'});
+    }
+    const next=Object.assign({},u,{status:placed?'complete':nx,updatedAt:now,updatedBy:'phone scan'});
+    if(nx==='started'||nx==='built')next.lastAdvanceAt=now;
     let siteName='',lat=null,lon=null;
     if(nx==='started'||nx==='built'){if(nx==='started')next.pos=null;next.completed=null;next.arrived=null}
     else next.pos=null;
@@ -100,14 +116,15 @@ app.post('/api/scan/:id',guard,async(req,res)=>{
       lat=g?g.lat:(isFinite(m.lat)?m.lat:null);lon=g?g.lon:(isFinite(m.lon)?m.lon:null);
       if(lat!==null&&!next.dest)next.dest={name,lat,lon};
       const rec={name,lat,lon,at:now,fromGps:!!g,acc:g&&g.acc?g.acc:null};
-      if(nx==='on_site'){next.arrived=rec;next.completed=null}else{next.completed=rec;next.arrived=u.arrived||null}
+      if(placed){rec.placed=true;next.arrived=rec;next.completed=rec}
+      else if(nx==='on_site'){next.arrived=rec;next.completed=null}else{next.completed=rec;next.arrived=u.arrived||null}
       siteName=name+(g?' (GPS)':'');
     }
     await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
     await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),
-      {unit:id,name:u.name||'',from:u.status,to:nx,site:siteName,lat,lon,gps:!!g,by:'phone scan',at:now,note:'scanned'}]);
+      {unit:id,name:u.name||'',from:u.status,to:placed?'complete':nx,site:siteName,lat,lon,gps:!!g,by:'phone scan',at:now,note:placed?'placed in position on delivery':'scanned'}]);
     ping('plantrooms');ping('events');
-    res.json({ok:true,id,name:u.name||'',from,to:nx,label:LABEL[nx],site:siteName});
+    const fin=placed?'complete':nx;res.json({ok:true,id,name:u.name||'',from,to:fin,label:LABEL[fin],site:siteName});
   }catch(e){console.log('scan',e.message);res.status(500).json({ok:false,msg:'Server error'})}
 });
 
@@ -137,7 +154,7 @@ app.post('/api/work/:id',guard,async(req,res)=>{
     let to=from;
     if(['not_started','started','built'].includes(from)){
       to=n===WORK.length?'built':n>0?'started':'not_started';
-      if(to!==from){next.status=to;if(from==='not_started')next.pos=null;next.completed=null;next.arrived=null}
+      if(to!==from){next.status=to;next.lastAdvanceAt=now;if(from==='not_started')next.pos=null;next.completed=null;next.arrived=null}
     }
     await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
     await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),
