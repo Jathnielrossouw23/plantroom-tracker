@@ -1518,13 +1518,9 @@ function renderCal(){
   h1.appendChild(t1);grid.appendChild(h1);
   const h2=el('div','calrow calh');h2.appendChild(el('div','callab','Week starting'));const t2=el('div','caltrack');t2.style.width=W.length*CW+'px';
   W.forEach((w,i)=>{const c=el('div','calwk'+(i===ti?' now':''),String(+w.slice(8)));c.style.left=i*CW+'px';c.title=w;t2.appendChild(c)});h2.appendChild(t2);grid.appendChild(h2);
-  // capacity row
-  const rc=el('div','calrow');rc.appendChild(el('div','callab','Shed loading / capacity'));const tc=el('div','caltrack');tc.style.width=W.length*CW+'px';
-  W.forEach((w,i)=>{const L=cap.loading[i],C=cap.capacity[i];if(L==null||C==null)return;const over=L>C,c=el('div','calcap'+(over?' over':L>=C*0.8?' hi':''),String(L));c.style.left=i*CW+'px';c.title=w+': '+L+' of '+C+' spaces in use'+(over?' - OVER capacity':'');tc.appendChild(c)});
-  rc.appendChild(tc);grid.appendChild(rc);
   // actual plantrooms in the warehouse, from the tracker (Started -> Sent for delivery)
   const SD=stageDates(),nowT=Date.now();
-  const whCount=W.map(()=>0);
+  const whCount=W.map(()=>0),whArea=W.map(()=>0);
   [...units.values()].forEach(u=>{
     const st=LEGACY[u.status]||u.status,d=SD.get(u.id)||{};
     if(st==='not_started'&&!d.started)return;
@@ -1532,14 +1528,15 @@ function renderCal(){
     const inNow=st==='started'||st==='built';
     const t1=inNow?Infinity:(d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):t0));
     W.forEach((w,i)=>{const ws=+new Date(w),we=ws+7*864e5;if(ws>nowT)return;
-      if(nowT>=ws&&nowT<we){if(inNow)whCount[i]++}else if(t0<=ws&&t1>ws)whCount[i]++})});
-  const ra=el('div','calrow');ra.appendChild(el('div','callab','In warehouse now (tracker)'));const ta=el('div','caltrack');ta.style.width=W.length*CW+'px';
-  W.forEach((w,i)=>{if(+new Date(w)>nowT)return;const A=whCount[i],L=cap.loading[i],C=cap.capacity[i];
-    const c=el('div','calcap act'+(C!=null&&A>C?' over':L!=null&&A>L?' hi':''),String(A));c.style.left=i*CW+'px';
-    c.title=w+': '+A+' plantroom'+(A===1?'':'s')+' in the warehouse (planned '+(L==null?'-':L)+', capacity '+(C==null?'-':C)+')';ta.appendChild(c)});
+      const fp=(u.len+GAP)*(u.wid+GAP);if(nowT>=ws&&nowT<we){if(inNow){whCount[i]++;whArea[i]+=fp}}else if(t0<=ws&&t1>ws){whCount[i]++;whArea[i]+=fp}})});
+  const floorA=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN)-OBST.concat(KEEP_CLEAR).reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0));
+  const ra=el('div','calrow');ra.appendChild(el('div','callab','In the warehouse (actual)'));const ta=el('div','caltrack');ta.style.width=W.length*CW+'px';
+  W.forEach((w,i)=>{if(+new Date(w)>nowT)return;const A=whCount[i],pc=whArea[i]/floorA;
+    const c=el('div','calcap act'+(pc>0.85?' over':pc>0.6?' hi':''),String(A));c.style.left=i*CW+'px';
+    c.title=w+': '+A+' plantroom'+(A===1?'':'s')+' in the warehouse, about '+Math.round(pc*100)+'% of the floor';ta.appendChild(c)});
   ra.appendChild(ta);grid.appendChild(ra);
-  const A0=whCount[ti],L0=cap.loading[ti],C0=cap.capacity[ti];
-  sum.textContent='This week: '+A0+' plantroom'+(A0===1?'':'s')+' in the warehouse · planned '+(L0==null?'-':L0)+' · capacity '+(C0==null?'-':C0)+(L0!=null&&A0>L0?' · '+(A0-L0)+' ahead of programme':L0!=null&&A0<L0?' · '+(L0-A0)+' behind programme':'');
+  const A0=whCount[ti],pc0=whArea[ti]/floorA,inW=[...units.values()].filter(inWh),avg=inW.length?inW.reduce((a,u)=>a+(u.len+GAP)*(u.wid+GAP),0)/inW.length:0;
+  sum.textContent='In the warehouse now: '+A0+' plantroom'+(A0===1?'':'s')+' · about '+Math.round(pc0*100)+'% of the floor used'+(avg?' · room for roughly '+Math.max(0,Math.floor((floorA-whArea[ti])/avg))+' more of average size':'');
   // matching tracker plantrooms
   const us=[...units.values()];
   ps.forEach(p=>{
