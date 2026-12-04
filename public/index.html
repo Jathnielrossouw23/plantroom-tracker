@@ -221,6 +221,14 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 
 .calpick{font-size:11px;max-width:170px;padding:1px 2px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#475467}
 
+.calplan{cursor:grab;touch-action:none;z-index:2}
+.calplan:active{cursor:grabbing}
+.calplan.dflt{background:repeating-linear-gradient(45deg,#cbd5e1,#cbd5e1 6px,#dbe3ec 6px,#dbe3ec 12px)}
+.calplan .h{position:absolute;top:0;bottom:0;width:7px;cursor:ew-resize}
+.calplan .h.l{left:0}.calplan .h.r{right:0}
+.calplan:hover{background:#7d8aa0}
+.calplan{z-index:0}
+
 </style>
 </head>
 <body>
@@ -308,7 +316,6 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       </div>
       <div id="dName" class="muted"></div>
       <div id="dLoc" class="muted"></div>
-      <label class="muted" style="display:block;margin:8px 0 2px;font-size:12px">Programme project <select id="dProj" style="margin-left:6px"></select></label>
       <div id="dWork"></div>
       <div class="qrrow">
         <div><div id="qr" aria-label="QR label"></div><svg id="bar" class="hide"></svg></div>
@@ -358,7 +365,6 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <details style="margin-top:10px">
         <summary class="muted" style="cursor:pointer">Add a plantroom</summary>
         <label for="nId">ID</label><input type="text" id="nId" placeholder="PR-013" autocapitalize="characters">
-        <label for="nProj">From the schedule</label><select id="nProj"><option value="">– type a name below –</option></select>
         <label for="nName">Name</label><input type="text" id="nName" placeholder="Plantroom 13">
         <label for="nJob">Job / project</label><input type="text" id="nJob" placeholder="J-2213">
         <div class="two"><div><label for="nLen">Length (m)</label><input type="text" id="nLen" value="6"></div>
@@ -1456,17 +1462,8 @@ function renderDetail(){
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
   try{const q=qrcode(0,'M');q.addData(location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}
-  renderProj(u);renderWork(u);renderHist(u);
+  renderWork(u);renderHist(u);
   $('del').textContent='Remove plantroom';$('del').dataset.arm='';
-}
-function fillProjPicker(){const sel=$('nProj');if(!sel)return;const cur=sel.value,t=[...new Set(prog.filter(p=>p.kind==='project').map(p=>p.title))].sort();
-  sel.textContent='';const o0=document.createElement('option');o0.value='';o0.textContent='– type a name below –';sel.appendChild(o0);
-  t.forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o)});sel.value=cur}
-function renderProj(u){
-  const sel=$('dProj'),titles=[...new Set(prog.filter(p=>p.kind==='project').map(p=>p.title))],cur=(projectOf(u)||{}).title||'';
-  sel.textContent='';const o0=document.createElement('option');o0.value='';o0.textContent='– not linked –';sel.appendChild(o0);
-  titles.forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t;sel.appendChild(o)});
-  sel.value=cur;sel.onchange=()=>{const v=Object.assign({},u,{project:sel.value||null});saveUnit(v)};
 }
 function renderWork(u){
   const box=$('dWork');box.textContent='';const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length;
@@ -1614,12 +1611,12 @@ $('calMake').addEventListener('click',async()=>{
   const pf=SITE_DEF().pfx||'PR-';
   for(const p of todo){n++;const id=(SITE_DEF().pfx?SITE_DEF().pfx:'PR-')+String(n).padStart(3,'0');
     const done=p.status==='Complete';
-    const u={id,name:p.title.trim(),project:p.id,job:p.detail||'',status:done?'complete':'not_started',site:SITE,len:6,wid:3,pos:null,dest:null,completed:done?nowIso():null,updatedAt:nowIso(),updatedBy:who||'schedule'};
+    const run=(p.runs||[]).slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];
+    const u={id,name:p.title.trim(),project:p.id,plan:run?{from:run.from,to:isoD(+new Date(run.to)+6*DAY)}:null,job:p.detail||'',status:done?'complete':'not_started',site:SITE,len:6,wid:3,pos:null,dest:null,completed:done?nowIso():null,updatedAt:nowIso(),updatedBy:who||'schedule'};
     await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:u.status,site:'',by:who||'schedule',at:nowIso(),note:'created from schedule'})}
   flash($('scanMsg'),todo.length+' plantrooms created from the schedule',true);
 });
 /* add + seed */
-$('nProj').addEventListener('change',()=>{if($('nProj').value)$('nName').value=$('nProj').value});
 $('add').addEventListener('click',async()=>{
   let id=cleanId($('nId').value);const m=$('addMsg');
   const pf=SITE_DEF().pfx;if(id&&pf&&id.indexOf(pf)!==0)id=pf+id;
@@ -1627,10 +1624,9 @@ $('add').addEventListener('click',async()=>{
   if(!id){flash(m,'Enter an ID',false);return}
   if(allUnits.has(id)||units.has(id)){flash(m,id+' already exists',false);return}
   if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter a length (max 20 m) and width (max 6 m)',false);return}
-  const pj=$('nProj').value;
-  const u={id,name:pj||$('nName').value.trim()||id,project:pj||null,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
   await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
-  flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';$('nProj').value='';select(id,true);
+  flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';select(id,true);
 });
 $('seed').addEventListener('click',async()=>{
   const find=n=>PLACES.find(p=>p[0]===n);const S=n=>({name:n+' site',lat:find(n)[1],lon:find(n)[2]});
@@ -1736,14 +1732,16 @@ function projectOf(u){
   const key=((u.name||'')+' '+(u.job||'')).toLowerCase();
   return ps.find(p=>p.title&&key.includes(p.title.toLowerCase().trim()))||null;
 }
+const isoD=t=>new Date(t).toISOString().slice(0,10);
 function planOf(u){
-  const p=projectOf(u);if(!p||!p.runs||!p.runs.length)return null;
-  const run=p.runs.slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];
-  return {proj:p,p0:+new Date(run.from),p1:+new Date(run.to)+WEEK}
+  const p=projectOf(u)||null;
+  if(u.plan&&u.plan.from&&u.plan.to)return {proj:p,p0:+new Date(u.plan.from),p1:+new Date(u.plan.to)+DAY,own:true};
+  if(p&&p.runs&&p.runs.length){const run=p.runs.slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];return {proj:p,p0:+new Date(run.from),p1:+new Date(run.to)+WEEK}}
+  const t0=wkStart(u.updatedAt?+new Date(u.updatedAt):Date.now());return {proj:null,p0:t0,p1:t0+4*WEEK,dflt:true}
 }
 /* actual vs plan, in words */
 function planNote(u,pl,SD){
-  if(!pl)return 'No programme project linked';
+  if(!pl)return '';
   const st=LEGACY[u.status]||u.status,d=(SD||stageDates()).get(u.id)||{},now=Date.now();
   const base='Plan '+fmtD(pl.p0)+' – '+fmtD(pl.p1-DAY);
   const wk=ms=>{const n=Math.round(Math.abs(ms)/WEEK*10)/10;return n+' wk'+(n===1?'':'s')};
@@ -1757,7 +1755,7 @@ function renderCal(){
   const body=$('calBody'),sum=$('calSum');if(!body||tab!=='cal')return;body.textContent='';
   const SD=stageDates(),now=Date.now(),RECENT=28*DAY;
   // rows: plantrooms in the warehouse (Started/Built) + recently sent for delivery
-  const rows=[...units.values()].filter(u=>{const st=LEGACY[u.status]||u.status;if(st==='started'||st==='built')return true;
+  const rows=[...units.values()].filter(u=>{const st=LEGACY[u.status]||u.status;if(st==='not_started'||st==='started'||st==='built')return true;
     if(st==='shipped'){const d=SD.get(u.id),t=d&&d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):0);return now-t<=RECENT}return false});
   const info=new Map(rows.map(u=>{const d=SD.get(u.id)||{},st=LEGACY[u.status]||u.status;
     const s0=d.started?+d.started:(u.updatedAt?+new Date(u.updatedAt):now),end=st==='shipped'?(d.shipped?+d.shipped:(u.updatedAt?+new Date(u.updatedAt):now)):now;
@@ -1769,7 +1767,7 @@ function renderCal(){
   const W=[];for(let t=lo;t<=hi;t+=WEEK)W.push(t);
   const CW=36,LW=210,X=t=>(t-lo)/WEEK*CW;
   // header summary: actual warehouse use
-  const inW=rows.filter(u=>info.get(u.id).st!=='shipped'),floorA=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN)-OBST.concat(KEEP_CLEAR).reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0));
+  const inW=rows.filter(u=>['started','built'].includes(info.get(u.id).st)),floorA=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN)-OBST.concat(KEEP_CLEAR).reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0));
   const used=inW.reduce((a,u)=>a+(u.len+GAP)*(u.wid+GAP),0),avg=inW.length?used/inW.length:0;
   const late=inW.filter(u=>{const p=info.get(u.id).pl;return p&&now>p.p1}).length;
   sum.textContent='';
@@ -1785,17 +1783,28 @@ function renderCal(){
     const i=info.get(u.id),wk=workOf(u),n=WORKSTREAMS.filter(x=>wk[x[0]]).length;
     const r=el('div','calrow gr'+(u.id===selected?' sel':''));
     const lab=el('div','callab');const l1=el('div','callab1');l1.appendChild(el('b','',u.id));l1.appendChild(document.createTextNode('  '+dispName(u)));if(u.job)l1.appendChild(el('span','loc',' · '+u.job));lab.appendChild(l1);
-    if(i.pl)lab.appendChild(el('span','calsub',planNote(u,i.pl,SD)));
-    else{const sel=document.createElement('select');sel.className='calpick';const o0=document.createElement('option');o0.value='';o0.textContent='Link to schedule…';sel.appendChild(o0);
-      [...new Set(prog.filter(p=>p.kind==='project').map(p=>p.title))].forEach(t=>{const o=document.createElement('option');o.value=t;o.textContent=t;sel.appendChild(o)});
-      sel.addEventListener('click',e=>e.stopPropagation());sel.addEventListener('change',()=>{if(sel.value)saveUnit(Object.assign({},u,{project:sel.value}))});lab.appendChild(sel)}r.appendChild(lab);
+    lab.appendChild(el('span','calsub',i.pl.dflt?'Drag the grey bar to set the plan':planNote(u,i.pl,SD)));r.appendChild(lab);
     const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
-    if(i.pl){const pb=el('div','calplan');pb.style.left=X(i.pl.p0)+'px';pb.style.width=Math.max(4,X(i.pl.p1)-X(i.pl.p0))+'px';pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY);tr.appendChild(pb)}
-    const overdue=i.st!=='shipped'&&i.pl&&now>i.pl.p1,col=i.st==='shipped'?'#64748b':overdue?'#dc2626':'#2563eb';
-    const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/9');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=col;
-    ab.title=u.id+': started '+fmtD(i.s0)+(i.st==='shipped'?', sent '+fmtD(i.end):', in the warehouse now')+'\n'+planNote(u,i.pl,SD);tr.appendChild(ab);
+    // planned bar: drag to move, drag either end to resize (snaps to days)
+    const pb=el('div','calplan'+(i.pl.dflt?' dflt':''));pb.style.left=X(i.pl.p0)+'px';pb.style.width=Math.max(6,X(i.pl.p1)-X(i.pl.p0))+'px';
+    pb.title='Planned: '+fmtD(i.pl.p0)+' to '+fmtD(i.pl.p1-DAY)+' (drag to change)';
+    const hL=el('i','h l'),hR=el('i','h r');pb.appendChild(hL);pb.appendChild(hR);
+    pb.addEventListener('pointerdown',e=>{
+      e.preventDefault();e.stopPropagation();pb.setPointerCapture(e.pointerId);
+      const x0=e.clientX,o0=i.pl.p0,o1=i.pl.p1,mode=e.target===hL?'l':e.target===hR?'r':'m';let q0=o0,q1=o1;
+      const mv=ev=>{const dd=Math.round((ev.clientX-x0)/CW*7)*DAY;
+        if(mode==='m'){q0=o0+dd;q1=o1+dd}else if(mode==='l'){q0=Math.min(o0+dd,o1-3*DAY);q1=o1}else{q0=o0;q1=Math.max(o1+dd,o0+3*DAY)}
+        pb.style.left=X(q0)+'px';pb.style.width=Math.max(6,X(q1)-X(q0))+'px';pb.title=fmtD(q0)+' to '+fmtD(q1-DAY)};
+      const up=()=>{pb.removeEventListener('pointermove',mv);pb.removeEventListener('pointerup',up);pb.removeEventListener('pointercancel',up);
+        if(q0===o0&&q1===o1)return;const cur=units.get(u.id)||u;saveUnit(Object.assign({},cur,{plan:{from:isoD(q0),to:isoD(q1-DAY)}}))};
+      pb.addEventListener('pointermove',mv);pb.addEventListener('pointerup',up);pb.addEventListener('pointercancel',up)});
+    pb.addEventListener('click',e=>e.stopPropagation());tr.appendChild(pb);
+    // actual bar: read-only, only moves when the plantroom is scanned / tapped
+    if(i.st!=='not_started'){
+      const overdue=i.st!=='shipped'&&now>i.pl.p1,col=i.st==='shipped'?'#64748b':overdue?'#dc2626':'#2563eb';
+      const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/9');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=col;
+      ab.title=u.id+': started '+fmtD(i.s0)+(i.st==='shipped'?', sent '+fmtD(i.end):', in the warehouse now')+' (updates by scan / NFC only)\n'+planNote(u,i.pl,SD);ab.style.pointerEvents='none';tr.appendChild(ab)}
     r.appendChild(tr);r.addEventListener('click',()=>select(u.id,false));
-    r.appendChild(el('div','calnote',planNote(u,i.pl,SD)));
     grid.appendChild(r)});
   const line=el('div','calnow');line.style.left=(LW+X(now))+'px';grid.appendChild(line);
   body.appendChild(grid);
@@ -1816,7 +1825,7 @@ $('calFile').addEventListener('change',async e=>{
 function attachDb(d){
   db=d;const timer=setTimeout(()=>setSync('Shared store not responding','warn'),10000);
   SITES.forEach(x=>{try{d.collection('settings').doc('floor-'+x.k).onSnapshot(r=>{const v=r.exists?r.data():null;if(!v||!v.floor)return;savedFloor[x.k]=v;if(x.k===SITE&&!edit.on){useCfg(v);buildZones();refresh()}},()=>{})}catch(e){}});
-  d.collection('programme').onSnapshot(snap=>{prog=snap.docs.map(x=>x.data());fillProjPicker();renderCal();renderList();if(selected&&units.get(selected))renderProj(units.get(selected))},()=>{});
+  d.collection('programme').onSnapshot(snap=>{prog=snap.docs.map(x=>x.data());renderCal();renderList();if(selected&&units.get(selected))renderProj(units.get(selected))},()=>{});
   d.collection('plantrooms').onSnapshot(snap=>{
     clearTimeout(timer);const m=new Map();
     snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)m.set(v.id,norm(v))});
