@@ -305,7 +305,7 @@ body:not(.admin) .calplan .h{display:none}
       <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
     </div>
     <div id="editBar" class="hide"><div id="editInfo"></div><div class="erow">
-      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDoor" class="btn">+ Door</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
+      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDoor" class="btn">+ Door</button><button id="eRot" class="btn" disabled>Rotate door</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
       <button id="eCancel" class="btn">Cancel</button><button id="eSave" class="btn pri">Save area</button></div>
       <div class="muted" id="eHelp">Drag the green dots to match the real usable floor and the blue dots to set where trucks park outside. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.</div></div>
     <div id="banner" class="banner hide"></div>
@@ -578,14 +578,18 @@ function spanOf(u){            // when the plantroom takes up floor space: [from
 }
 const tOv=(a,b)=>a[0]<b[1]+TBUF&&b[0]<a[1]+TBUF;
 const craneHalf=x=>x<(FLOOR.x0+FLOOR.x1)/2?0:1;
-const doorsIn=h=>DOORS.filter(d=>craneHalf((d[0]+d[1])/2)===h).map(d=>(d[0]+d[1])/2);
-/* exit route: the crane lifts the plantroom, runs it along the warehouse to the door of its own half, then out through the door */
+const dWall=d=>d[2]||'s';
+const dPos=d=>{const m=(d[0]+d[1])/2,w=dWall(d);return w==='e'?{x:FLOOR.x1,z:m}:w==='w'?{x:FLOOR.x0,z:m}:{x:m,z:FLOOR.z0}};
+const doorsIn=h=>DOORS.filter(d=>craneHalf(dPos(d).x)===h);
+const doorCost=(d,cx,cz,zw)=>{const q=dPos(d);return dWall(d)==='s'?Math.abs(cx-q.x)+(cz-FLOOR.z0)*zw:Math.abs(cx-q.x)+Math.abs(cz-q.z)*zw};
+/* exit route: the crane lifts the plantroom, runs it along the warehouse to a door, then out through the door (south or end wall) */
 function routeOf(r){
-  const cx=(r[0]+r[1])/2,h=craneHalf(cx),dl=doorsIn(h),pool=dl.length?dl:DOORS.map(d=>(d[0]+d[1])/2);
-  const dx=pool.reduce((a,b)=>Math.abs(b-cx)<Math.abs(a-cx)?b:a,pool[0]),hw=(r[1]-r[0])/2;
-  const along=[Math.min(r[0],dx-hw),Math.max(r[1],dx+hw),r[2],r[3]];     // sideways run to the door
-  const out=[dx-hw,dx+hw,FLOOR.z0-1,r[2]];                                // straight out to the door wall
-  return {dx,h,along,out,pts:[[cx,(r[2]+r[3])/2],[dx,(r[2]+r[3])/2],[dx,FLOOR.z0-1.2]]};
+  const cx=(r[0]+r[1])/2,cz=(r[2]+r[3])/2,h=craneHalf(cx),dl=doorsIn(h),pool=dl.length?dl:DOORS;
+  const d=pool.reduce((a,b)=>doorCost(b,cx,cz,1)<doorCost(a,cx,cz,1)?b:a,pool[0]),q=dPos(d),w=dWall(d);
+  if(w==='s'){const hw=(r[1]-r[0])/2,dx=q.x;
+    return {door:d,w,dx,h,along:[Math.min(r[0],dx-hw),Math.max(r[1],dx+hw),r[2],r[3]],out:[dx-hw,dx+hw,FLOOR.z0-1,r[2]],pts:[[cx,cz],[dx,cz],[dx,FLOOR.z0-1.2]]}}
+  const hw=(r[3]-r[2])/2,zc=q.z,east=w==='e';
+  return {door:d,w,dx:q.x,zc,h,along:[r[0],r[1],Math.min(r[2],zc-hw),Math.max(r[3],zc+hw)],out:east?[r[1],FLOOR.x1+1,zc-hw,zc+hw]:[FLOOR.x0-1,r[0],zc-hw,zc+hw],pts:[[cx,cz],[cx,zc],[east?FLOOR.x1+1.2:FLOOR.x0-1.2,zc]]};
 }
 const laneOf=r=>routeOf(r).out;
 function slotValid(u,sl,others,blockers,gap){
@@ -597,12 +601,12 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 function boxed(P,Q){if(P===Q||!tOv(P.t,Q.t)||!(Q.f>P.f))return false;const R=routeOf(P.r);return hit(R.out,Q.r,0)||hit(R.along,Q.r,0)}
 function genPlace(free,fixed,variant,seed){
   const gap=variant===1?1.6:GAP,mid=(FLOOR.x0+FLOOR.x1)/2,blockers=OBST.concat(KEEP_CLEAR),rnd=mulberry(7+seed*131);
-  const dh=[doorsIn(0),doorsIn(1)],allD=DOORS.map(d=>(d[0]+d[1])/2),zw=variant===2?0.4:1.4;
+  const dh=[doorsIn(0),doorsIn(1)],allD=DOORS,zw=variant===2?0.4:1.4;
   const order0=free.map(u=>({u,id:u.id,f:finishOf(u),t:spanOf(u)})).sort((a,b)=>a.f-b.f||(b.u.len*b.u.wid)-(a.u.len*a.u.wid)||(a.id<b.id?-1:1));
   const n=order0.length;order0.forEach((e,i)=>e.w=2-i/Math.max(1,n));
   const unitCost=(e,r,others)=>{
     const cx=(r[0]+r[1])/2,cz=(r[2]+r[3])/2,h=craneHalf(cx),dl=dh[h].length?dh[h]:allD;
-    let c=e.w*(Math.min(...dl.map(dx=>Math.abs(cx-dx)))+(cz-FLOOR.z0)*zw);
+    let c=e.w*Math.min(...dl.map(d=>doorCost(d,cx,cz,zw)));
     if(r[0]<mid&&r[1]>mid)c+=400;
     const me={r,f:e.f,t:e.t};
     others.forEach(o=>{if(o===e)return;if(boxed(me,o)||boxed(o,me))c+=300;if(variant===2&&o.free&&craneHalf((o.r[0]+o.r[1])/2)===h)c+=4});
@@ -1182,7 +1186,7 @@ const gPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 function groundPt(e){const r=canvas.getBoundingClientRect();const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);const rc=new THREE.Raycaster();rc.setFromCamera(m,camera);const p=new THREE.Vector3();return rc.ray.intersectPlane(gPlane,p)?p:null}
 function editInfo(){const W=FLOOR.x1-FLOOR.x0,D=FLOOR.z1-FLOOR.z0,uw=W-2*WALL_MARGIN,ud=D-2*WALL_MARGIN,nog=OBST.reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0);
   $('editInfo').textContent='Floor '+W.toFixed(1)+' × '+D.toFixed(1)+' m · usable '+Math.max(0,uw*ud-nog).toFixed(0)+' m² after the '+WALL_MARGIN+' m wall margin and '+OBST.length+' no-go zone'+(OBST.length===1?'':'s');
-  $('eDel').disabled=edit.sel<0&&edit.dsel<0}
+  $('eDel').disabled=edit.sel<0&&edit.dsel<0;$('eRot').disabled=edit.dsel<0}
 function rebuildHandles(){
   while(handleGroup.children.length){const c=handleGroup.children[0];handleGroup.remove(c);c.geometry.dispose()}
   const add=(x,z,keys,kind,col,r)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r||0.55,16,12),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95}));m.position.set(x,0.4,z);m.renderOrder=20;m.userData={keys,kind};handleGroup.add(m);return m};
@@ -1192,7 +1196,7 @@ function rebuildHandles(){
   const Y=YARD;if(Y.x1>Y.x0){const ym=(Y.x0+Y.x1)/2,yz=(Y.z0+Y.z1)/2;
     [[Y.x0,Y.z0,['x0','z0']],[Y.x1,Y.z0,['x1','z0']],[Y.x1,Y.z1,['x1','z1']],[Y.x0,Y.z1,['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'yard',0x2563eb,1.0));
     [[ym,Y.z0,['z0']],[ym,Y.z1,['z1']],[Y.x0,yz,['x0']],[Y.x1,yz,['x1']]].forEach(c=>add(c[0],c[1],c[2],'yard',0x60a5fa,0.8))}
-  DOORS.forEach((d,i)=>{const z=FLOOR.z0-0.3,col=i===edit.dsel?0xdc2626:0xf97316;add(d[0],z,['x0'],'door',col,0.7).userData.idx=i;add(d[1],z,['x1'],'door',col,0.7).userData.idx=i;add((d[0]+d[1])/2,z,['move'],'door',0xfb923c,0.8).userData.idx=i});
+  DOORS.forEach((d,i)=>{const w=dWall(d),col=i===edit.dsel?0xdc2626:0xf97316,P=(a,k,r)=>{const m=w==='s'?add(a,FLOOR.z0-0.3,k,'door',col,r):add(w==='e'?FLOOR.x1+0.3:FLOOR.x0-0.3,a,k,'door',col,r);m.userData.idx=i};P(d[0],['x0'],0.7);P(d[1],['x1'],0.7);P((d[0]+d[1])/2,['move'],0.8)});
   const o=OBST[edit.sel];
   if(o){[[o[0],o[2],['x0','z0']],[o[1],o[2],['x1','z0']],[o[1],o[3],['x1','z1']],[o[0],o[3],['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'zone',0xdc2626,0.8));add((o[0]+o[1])/2,(o[2]+o[3])/2,['move'],'zone',0xf97316,0.9)}
 }
@@ -1221,7 +1225,7 @@ window.addEventListener('pointermove',e=>{
   const {h,start,orig}=edit.drag,k=h.userData.keys;
   if(h.userData.kind==='floor'){applyKeys(FLOOR,k,p,false)}
   else if(h.userData.kind==='yard'){applyKeys(YARD,k,p,false)}
-  else if(h.userData.kind==='door'){const d=DOORS[h.userData.idx];if(k[0]==='move'){const dx=snap1(p.x-start.x);d[0]=orig[0]+dx;d[1]=orig[1]+dx}else{d[k[0]==='x0'?0:1]=snap1(p.x);if(d[1]-d[0]<1.5){if(k[0]==='x0')d[0]=d[1]-1.5;else d[1]=d[0]+1.5}}}
+  else if(h.userData.kind==='door'){const d=DOORS[h.userData.idx],ax=dWall(d)==='s'?'x':'z';if(k[0]==='move'){const dx=snap1(p[ax]-start[ax]);d[0]=orig[0]+dx;d[1]=orig[1]+dx}else{d[k[0]==='x0'?0:1]=snap1(p[ax]);if(d[1]-d[0]<1.5){if(k[0]==='x0')d[0]=d[1]-1.5;else d[1]=d[0]+1.5}}}
   else{const o=OBST[edit.sel];if(k[0]==='move'){const dx=snap1(p.x-start.x),dz=snap1(p.z-start.z);o[0]=orig[0]+dx;o[1]=orig[1]+dx;o[2]=orig[2]+dz;o[3]=orig[3]+dz}else applyKeys(o,k,p,true)}
   editRedraw();
 });
@@ -1236,6 +1240,9 @@ window.addEventListener('pointerup',()=>{
 });
 $('eAdd').addEventListener('click',()=>{edit.adding=!edit.adding;$('eAdd').classList.toggle('on',edit.adding);$('eHelp').textContent=edit.adding?'Drag a rectangle on the floor to mark the no-go zone.':'Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.'});
 $('eDoor').addEventListener('click',()=>{DOORS.push([snap1(FLOOR.x1-12),snap1(FLOOR.x1-5)]);edit.dsel=DOORS.length-1;edit.sel=-1;editRedraw();refresh();$('eHelp').textContent='Drag the orange dots along the south wall to place the door. Delete removes it.'});
+$('eRot').addEventListener('click',()=>{const d=DOORS[edit.dsel];if(!d)return;const w=dWall(d),n=w==='s'?'e':w==='e'?'w':'s',wd=Math.max(1.5,d[1]-d[0]),m=w==='s'?(d[0]+d[1])/2:null;
+  if(n==='s'){const c=FLOOR.x1-8;d[0]=snap1(c-wd/2);d[1]=d[0]+wd}else if(w==='s'){d[0]=snap1(FLOOR.z0+2);d[1]=d[0]+wd}
+  if(n==='s')d.length=2;else d[2]=n;editRedraw();refresh();$('eHelp').textContent='Door is now on the '+(n==='s'?'south':n==='e'?'east':'west')+' wall. Drag the orange dots along it.'});
 $('eDel').addEventListener('click',()=>{if(edit.dsel>=0){DOORS.splice(edit.dsel,1);edit.dsel=-1;editRedraw();refresh();return}if(edit.sel>=0){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
 window.addEventListener('keydown',e=>{if(edit.on&&(e.key==='Delete'||e.key==='Backspace')&&edit.sel>=0&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
 $('eReset').addEventListener('click',()=>{const d=SITES.find(x=>x.k===SITE)||SITES[0];useCfg({floor:d.floor,obst:d.obst||[],yard:null,doors:(d.doors||[]).map(o=>o.slice())});edit.sel=-1;edit.dsel=-1;editRedraw();refresh()});
@@ -1295,7 +1302,7 @@ function exportPlanPdf(){
   segs.forEach(s=>doc.line(X(s[0]),Y(s[1]),X(s[2]),Y(s[3])));
   // doors
   doc.setDrawColor(180,83,9);doc.setLineWidth(1.2);
-  DOORS.forEach(d=>doc.line(X(d[0]),Y(FLOOR.z0-0.3),X(d[1]),Y(FLOOR.z0-0.3)));
+  DOORS.forEach(d=>{const w=dWall(d);if(w==='s')doc.line(X(d[0]),Y(FLOOR.z0-0.3),X(d[1]),Y(FLOOR.z0-0.3));else{const x=w==='e'?FLOOR.x1+0.3:FLOOR.x0-0.3;doc.line(X(x),Y(d[0]),X(x),Y(d[1]))}});
   // plantrooms (only those inside the warehouse: planned + started)
   const cnt={not_started:0,started:0,built:0,shipped:0,on_site:0,complete:0};
   [...units.values()].forEach(u=>{cnt[u.status]++;
@@ -1358,7 +1365,7 @@ function drawCranes(){
   const pl=(x0,x1,z0,z1,col,op,y)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set((x0+x1)/2,y,(z0+z1)/2);m.renderOrder=5;craneGroup.add(m);return m};
   pl(F.x0,mid,F.z0,F.z1,0x3b82f6,0.09,0.04);pl(mid,F.x1,F.z0,F.z1,0xf59e0b,0.11,0.04);pl(mid-0.08,mid+0.08,F.z0,F.z1,0x1c2430,0.6,0.06);
   [[0,(F.x0+mid)/2,'Crane 1'],[1,(mid+F.x1)/2,'Crane 2']].forEach(c=>{const t=textSprite(c[2],{size:40,fg:'#1f2933',bg:'rgba(255,255,255,0.85)',height:2.2});t.position.set(c[1],0.6,F.z1-1.2);craneGroup.add(t)});
-  DOORS.forEach(d=>{const h=craneHalf((d[0]+d[1])/2);pl(d[0],d[1],F.z0-1.6,F.z0,h?0xf59e0b:0x3b82f6,0.7,0.07)});
+  DOORS.forEach(d=>{const h=craneHalf(dPos(d).x),w=dWall(d),c=h?0xf59e0b:0x3b82f6;if(w==='s')pl(d[0],d[1],F.z0-1.6,F.z0,c,0.7,0.07);else if(w==='e')pl(F.x1,F.x1+1.6,d[0],d[1],c,0.7,0.07);else pl(F.x0-1.6,F.x0,d[0],d[1],c,0.7,0.07)});
   const L=layout(),ents=[];
   units.forEach(u=>{if(u.status!=='not_started'&&!(inWh(u)))return;const s=L.slots.get(u.id);if(!s||s.nofit||(s.shared&&selected!==u.id))return;
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
@@ -1366,7 +1373,7 @@ function drawCranes(){
   ents.sort((a,b)=>a.u.id<b.u.id?-1:1);
   ents.forEach((P,i)=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),css=unitCol(P.u.id),c=new THREE.Color(css);
     const cx=(P.r[0]+P.r[1])/2,cz=(P.r[2]+P.r[3])/2,zd=FLOOR.z0-1.2,y=0.12+i*0.004;
-    const pts=[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]];     // in through the door -> in place -> out through the door
+    const xo=R.w==='e'?FLOOR.x1+1.2:FLOOR.x0-1.2,pts=R.w==='s'?[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]]:[[xo,R.zc-0.7],[cx,R.zc-0.7],[cx,cz],[cx,R.zc+0.7],[xo,R.zc+0.7]];     // in through the door -> in place -> out through the door
     const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p[0],y,p[1])));
     const ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:0.95,depthTest:false}));ln.renderOrder=9;craneGroup.add(ln);
     for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<2.2)continue;
@@ -1511,7 +1518,7 @@ function paintWhBox(){
   }
   $('whLabel').textContent=warehouse?'Routes start from: '+(warehouse.label||'set'):'Set the start location to show routes';
 }
-window.__guessDest=guessDest;window.__dbg=()=>({views,camera,controls});window.__getWh=()=>warehouse;
+window.__guessDest=guessDest;window.__dbg=()=>({views,camera,controls,DOORS,routeOf,FLOOR,edit,refresh,setCranes});window.__getWh=()=>warehouse;
 let whs={};
 function pickWarehouse(){
   const d=SITE_DEF();const w=(whs[SITE]&&whs[SITE].manual)?whs[SITE]:(d.lat?{lat:d.lat,lon:d.lon,label:d.title}:null);
