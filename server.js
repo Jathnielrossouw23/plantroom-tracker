@@ -184,7 +184,7 @@ app.use((e,q,r,n)=>{console.error(e);r.status(500).json({error:'server error'})}
 app.listen(process.env.PORT||3000,()=>console.log('listening'));
 (async()=>{
   for(let i=0;i<60;i++){
-    try{await pool.query('create table if not exists docs(col text not null,id text not null,data jsonb not null,primary key(col,id))');console.log('db ready');return}
+    try{await pool.query('create table if not exists docs(col text not null,id text not null,data jsonb not null,primary key(col,id))');console.log('db ready');try{const c=await pool.query("select 1 from docs where col='programme' limit 1");if(!c.rows.length){const seed=JSON.parse(require('fs').readFileSync(path.join(__dirname,'public','programme-seed.json'),'utf8'));for(const d of seed)await pool.query("insert into docs(col,id,data) values('programme',$1,$2) on conflict do nothing",[d.id,d]);console.log('programme seeded',seed.length)}}catch(e){console.log('seed',e.message)}return}
     catch(e){console.log('db not ready yet: '+e.code);await new Promise(r=>setTimeout(r,5000))}
   }
 })();

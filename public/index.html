@@ -154,6 +154,31 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 .trk .st:last-child::after{display:none}
 .trk .st.nx::after{background:#16a34a}
 
+#cal{position:absolute;inset:0;background:#fff;display:none;z-index:2;flex-direction:column;padding-top:50px;box-sizing:border-box}
+#cal.on{display:flex}
+.calhd{display:flex;align-items:center;gap:12px;padding:4px 12px 8px;flex-wrap:wrap;font-size:13px}
+.calkey{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}
+.calkey i{width:12px;height:12px;border-radius:3px;display:inline-block;margin-left:6px}
+.calimp{cursor:pointer;padding:5px 10px;font-size:12px}
+#calBody{flex:1;overflow:auto;position:relative}
+.calgrid{position:relative;font-size:12px}
+.calrow{display:flex;height:34px;border-bottom:1px solid #eef0f3}
+.calrow.calh{height:22px;border-bottom:0;position:sticky;z-index:4;background:#fff}
+.calrow.calh:nth-child(1){top:0}.calrow.calh:nth-child(2){top:22px}
+.callab{flex:none;width:190px;position:sticky;left:0;background:#fff;z-index:3;padding:3px 8px;box-sizing:border-box;border-right:1px solid var(--line);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:flex;flex-direction:column;justify-content:center;line-height:1.2}
+.calh .callab{color:var(--mute);justify-content:center}
+.calsub{font-size:10.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.calmatch{color:#166534;font-weight:600}
+.caltrack{position:relative;flex:none}
+.calmon{position:absolute;top:0;height:22px;line-height:22px;padding-left:4px;box-sizing:border-box;border-left:1px solid #dde1e6;font-weight:600;font-size:11px;white-space:nowrap;overflow:hidden}
+.calwk{position:absolute;top:0;width:30px;height:22px;line-height:22px;text-align:center;font-size:10px;color:var(--mute)}
+.calwk.now{color:#dc2626;font-weight:700}
+.calcap{position:absolute;top:6px;width:28px;height:22px;margin-left:1px;line-height:22px;text-align:center;font-size:10.5px;border-radius:4px;background:#e8f5ec;color:#166534}
+.calcap.hi{background:#fef3c7;color:#92400e}
+.calcap.over{background:#fee2e2;color:#b91c1c;font-weight:700}
+.calbar{position:absolute;top:7px;height:20px;border-radius:5px;color:#fff;font-size:11px;line-height:20px;padding-left:6px;box-sizing:border-box;overflow:hidden;white-space:nowrap}
+.calnow{position:absolute;top:0;bottom:0;width:0;border-left:2px solid #dc2626;z-index:2;pointer-events:none}
+
 </style>
 </head>
 <body>
@@ -169,6 +194,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
     <div class="tools">
       <button id="t3d" aria-pressed="true">Warehouse 3D</button>
       <button id="tMap" aria-pressed="false">Site map</button>
+      <button id="tCal" aria-pressed="false">Calendar</button>
       <span class="sep"></span>
       <span id="viewTools" style="display:flex;gap:6px;flex-wrap:wrap">
         <button id="tRoof" aria-pressed="true">Roof</button>
@@ -189,6 +215,10 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
     <div id="banner" class="banner hide"></div>
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
+    <div id="cal"><div class="calhd"><b>Programme</b><span class="muted">Modular Solutions capacity planner · weekly shed loading</span>
+      <span class="calkey"><i style="background:#2563eb"></i>Live<i style="background:#f59e0b"></i>Tender<i style="background:#94a3b8"></i>Complete</span>
+      <label class="btn calimp">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
+      <div id="calBody"></div></div>
     <div class="map" id="map">
       <svg id="svg"></svg>
       <div class="mapctl"><button id="mZin" title="Zoom in">+</button><button id="mZout" title="Zoom out">−</button><button id="mFit" title="Fit" style="font-size:12px">Fit</button></div>
@@ -952,7 +982,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 
 /* ---------- tabs ---------- */
 function showTab(t){
-  tab=t;
+  tab=t;$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');
   $('viewTools').style.display=t==='3d'?'flex':'none';
@@ -963,6 +993,7 @@ function showTab(t){
 }
 $('t3d').addEventListener('click',()=>{picker=null;showTab('3d')});
 $('tMap').addEventListener('click',()=>showTab('map'));
+$('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 
 /* ---------- site map ---------- */
 const mv={ox:0,oy:0,size:1024,init:false};
@@ -1262,7 +1293,7 @@ function paintSeg(){
   $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
-function refresh(){renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
+function refresh(){if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
 function select(id,focus){
   selected=id;pendingStatus=null;refresh();
   const v=views.get(id),u=units.get(id);
@@ -1435,9 +1466,89 @@ function setSite(k){
   loadModel(d);pickWarehouse();refresh();
 }
 
+
+/* ---------- programme calendar ---------- */
+function parseCsvRows(t){const rows=[];let r=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){r.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=c}
+  if(f!==''||r.length){r.push(f);rows.push(r)}return rows}
+function parseProgramme(text){
+  const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  const iso=s=>{const m=String(s||'').trim().match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/);if(!m)return null;let y=+m[3];if(y<100)y+=2000;const d=new Date(Date.UTC(y,MON[m[2].toLowerCase()],+m[1]));return isNaN(d)?null:d.toISOString().slice(0,10)};
+  const rows=parseCsvRows(text),cell=(r,i)=>String((r&&r[i])||'').trim();
+  const dRow=rows.find(r=>cell(r,14).toLowerCase()==='date');if(!dRow)throw new Error('No "Date" row found - is this the Capacity tab exported as CSV?');
+  const W0=15,weeks=[];for(let i=W0;i<dRow.length;i++){const d=iso(dRow[i]);if(!d)break;weeks.push(d)}
+  const num=v=>{const n=parseFloat(String(v).replace('%',''));return isNaN(n)?null:n};
+  const rowBy=lab=>rows.find(r=>cell(r,14).toLowerCase()===lab);
+  const capR=rowBy('space capacity'),loadR=rowBy('space loading');
+  const docs=[{id:'_capacity',kind:'capacity',weeks,capacity:weeks.map((_,i)=>num(cell(capR,W0+i))),loading:weeks.map((_,i)=>num(cell(loadR,W0+i)))}];
+  const hi=rows.findIndex(r=>cell(r,0).toLowerCase()==='phase');
+  let n=0;
+  for(let ri=hi+1;ri<rows.length;ri++){
+    const r=rows[ri],title=cell(r,0);if(!title)break;
+    const runs=[];let cur=null;
+    weeks.forEach((w,i)=>{const v=num(cell(r,W0+i));if(v!==null&&v>0){if(cur&&cur.to===weeks[i-1]&&cur.spaces===v){cur.to=w}else{cur={from:w,to:w,spaces:v};runs.push(cur)}}else cur=null});
+    const st=cell(r,14).toLowerCase();
+    const status=st.startsWith('comp')?'Complete':st.startsWith('live')?'Live':st.startsWith('tender')?'Tender':(cell(r,14)||'');
+    n++;
+    docs.push({id:'p'+String(n).padStart(2,'0'),kind:'project',title:title,client:cell(r,2),detail:cell(r,3),status,scope:cell(r,13),frames:cell(r,12),
+      asm:{start:cell(r,6),complete:cell(r,7),despatch:cell(r,8)},runs});
+  }
+  return docs;
+}
+
+let prog=[];
+function mondayIso(d){const x=new Date(d);x.setUTCHours(0,0,0,0);x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return x.toISOString().slice(0,10)}
+function renderCal(){
+  const body=$('calBody');if(!body||tab!=='cal')return;body.textContent='';
+  const cap=prog.find(p=>p.kind==='capacity'),ps=prog.filter(p=>p.kind==='project').sort((a,b)=>a.id<b.id?-1:1);
+  if(!cap||!cap.weeks||!cap.weeks.length){body.appendChild(el('div','muted','No programme loaded yet. Use Import CSV (the Capacity tab saved as CSV).'));return}
+  const W=cap.weeks,CW=30,LW=190,idx=d=>W.indexOf(d),today=mondayIso(new Date());
+  let ti=W.indexOf(today);if(ti<0)ti=today<W[0]?0:W.length-1;
+  const grid=el('div','calgrid');grid.style.width=(LW+W.length*CW)+'px';
+  // header: months then week-start days
+  const h1=el('div','calrow calh');h1.appendChild(el('div','callab',''));const t1=el('div','caltrack');t1.style.width=W.length*CW+'px';
+  let mi=0;while(mi<W.length){const m=W[mi].slice(0,7);let mj=mi;while(mj<W.length&&W[mj].slice(0,7)===m)mj++;
+    const c=el('div','calmon',new Date(W[mi]).toLocaleString('en-GB',{month:'short',year:'2-digit',timeZone:'UTC'}));c.style.left=mi*CW+'px';c.style.width=(mj-mi)*CW+'px';t1.appendChild(c);mi=mj}
+  h1.appendChild(t1);grid.appendChild(h1);
+  const h2=el('div','calrow calh');h2.appendChild(el('div','callab','Week starting'));const t2=el('div','caltrack');t2.style.width=W.length*CW+'px';
+  W.forEach((w,i)=>{const c=el('div','calwk'+(i===ti?' now':''),String(+w.slice(8)));c.style.left=i*CW+'px';c.title=w;t2.appendChild(c)});h2.appendChild(t2);grid.appendChild(h2);
+  // capacity row
+  const rc=el('div','calrow');rc.appendChild(el('div','callab','Shed loading / capacity'));const tc=el('div','caltrack');tc.style.width=W.length*CW+'px';
+  W.forEach((w,i)=>{const L=cap.loading[i],C=cap.capacity[i];if(L==null||C==null)return;const over=L>C,c=el('div','calcap'+(over?' over':L>=C*0.8?' hi':''),String(L));c.style.left=i*CW+'px';c.title=w+': '+L+' of '+C+' spaces in use'+(over?' - OVER capacity':'');tc.appendChild(c)});
+  rc.appendChild(tc);grid.appendChild(rc);
+  // matching tracker plantrooms
+  const us=[...allUnits.values()];
+  ps.forEach(p=>{
+    const r=el('div','calrow');const lab=el('div','callab');lab.appendChild(el('b','',p.title));
+    lab.appendChild(el('span','calsub',[p.detail,p.client].filter(Boolean).join(' · ')));
+    const key=p.title.toLowerCase().trim(),mine=us.filter(u=>((u.name||'')+' '+(u.job||'')).toLowerCase().includes(key));
+    if(mine.length){const n=mine.reduce((a,u)=>a+WORKSTREAMS.filter(x=>workOf(u)[x[0]]).length,0);lab.appendChild(el('span','calsub calmatch','In tracker: '+mine.length+' · '+n+'/'+mine.length*9+' workstreams'))}
+    r.appendChild(lab);const tr=el('div','caltrack');tr.style.width=W.length*CW+'px';
+    const col=p.status==='Live'?'#2563eb':p.status==='Tender'?'#f59e0b':'#94a3b8';
+    (p.runs||[]).forEach(run=>{const a=idx(run.from),b=idx(run.to);if(a<0||b<0)return;
+      const bar=el('div','calbar',run.spaces%1?String(run.spaces):'×'+run.spaces);bar.style.cssText+='left:'+a*CW+'px;width:'+(b-a+1)*CW+'px;background:'+col;
+      bar.title=p.title+' - '+p.status+'\n'+run.from+' to week of '+run.to+' ('+run.spaces+' shed space'+(run.spaces===1?'':'s')+')';tr.appendChild(bar)});
+    r.appendChild(tr);grid.appendChild(r)});
+  const line=el('div','calnow');line.style.left=(LW+ti*CW+CW/2)+'px';grid.appendChild(line);
+  body.appendChild(grid);
+  if(!body._sc){body._sc=1;body.scrollLeft=Math.max(0,ti*CW-120)}
+}
+$('calFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const docs=parseProgramme(await f.text());
+    if(!confirm('Replace the programme with '+(docs.length-1)+' projects from '+f.name+'?'))return;
+    const H={'content-type':'application/json','x-key':window.APP_KEY||''};
+    for(const p of prog)await fetch('/api/col/programme/'+encodeURIComponent(p.id),{method:'DELETE',headers:H});
+    for(const d of docs)await fetch('/api/col/programme/'+encodeURIComponent(d.id),{method:'PUT',headers:H,body:JSON.stringify(d)});
+  }catch(err){alert('Could not read that file: '+err.message)}
+});
+
 /* ---------- shared store ---------- */
 function attachDb(d){
   db=d;const timer=setTimeout(()=>setSync('Shared store not responding','warn'),10000);
+  d.collection('programme').onSnapshot(snap=>{prog=snap.docs.map(x=>x.data());renderCal()},()=>{});
   d.collection('plantrooms').onSnapshot(snap=>{
     clearTimeout(timer);const m=new Map();
     snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)m.set(v.id,norm(v))});
