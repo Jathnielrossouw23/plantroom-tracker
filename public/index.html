@@ -187,15 +187,13 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         <option value="complete">In place (complete)</option>
       </select>
       <div id="scanSiteWrap" style="display:none"></div>
-      <div class="muted" style="margin-bottom:6px">Scan a barcode and the plantroom moves to its next stage automatically. Or search by reference:</div>
+      <div class="muted" style="margin-bottom:6px">Scanning a plantroom's QR code moves it to its next stage automatically. To look one up by reference:</div>
       <div class="row">
         <input type="text" id="scanId" placeholder="PR-001" autocapitalize="characters" autocomplete="off">
         <button class="btn primary" id="scanGo" style="flex:none">Go</button>
       </div>
-      <div class="row" style="margin-top:8px">
-        <label class="btn" style="margin:0;text-align:center;flex:1">📷 Scan with phone camera
-          <input type="file" id="scanPhoto" accept="image/*" capture="environment" class="hide">
-        </label>
+      <div class="hide">
+        <input type="file" id="scanPhoto" accept="image/*" capture="environment">
       </div>
       <div id="scanMsg" class="msg hide"></div>
       <input type="text" id="who" placeholder="Name" autocomplete="name" style="display:none">
