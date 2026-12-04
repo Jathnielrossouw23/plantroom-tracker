@@ -290,7 +290,7 @@ body:not(.admin) .calplan .h{display:none}
       <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
       <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
     </div>
-    <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="lay0" data-v="0" title="Layout 1: earliest-finishing nearest the doors">1</button><button id="lay1" data-v="1" title="Layout 2: same, with extra working room">2</button><button id="lay2" data-v="2" title="Layout 3: shares the load between the two cranes">3</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the two crane zones, the doors and each plantroom's exit lane (red = boxed in by one finishing later)">Cranes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
+    <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
     <div class="legend" id="legend3d">
       <span><i class="dot" style="background:var(--ns)"></i>Received (plan)</span>
       <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
@@ -559,7 +559,7 @@ let layoutCache={key:'',slots:new Map(),nofit:[]};
    of the half it sits in and is loaded onto a truck at a door in that same half. The cranes lift straight toward the door wall,
    so a plantroom must not be boxed in by one that finishes later (that one would have to be moved out first). */
 const CRANES=2;
-let layoutVariant=0,layBusy=false;
+let laySeed=0,layPreview=false,layBusy=false;
 const D1=864e5,TBUF=3*D1;
 const finishOf=u=>{try{return planOf(u).p1}catch(e){return 0}};
 function spanOf(u){            // when the plantroom takes up floor space: [from, to] in ms
@@ -570,16 +570,24 @@ function spanOf(u){            // when the plantroom takes up floor space: [from
 const tOv=(a,b)=>a[0]<b[1]+TBUF&&b[0]<a[1]+TBUF;
 const craneHalf=x=>x<(FLOOR.x0+FLOOR.x1)/2?0:1;
 const doorsIn=h=>DOORS.filter(d=>craneHalf((d[0]+d[1])/2)===h).map(d=>(d[0]+d[1])/2);
-function laneOf(r){return [r[0],r[1],FLOOR.z0-1,r[2]]}            // swept footprint toward the door wall (south, z falling)
+/* exit route: the crane lifts the plantroom, runs it along the warehouse to the door of its own half, then out through the door */
+function routeOf(r){
+  const cx=(r[0]+r[1])/2,h=craneHalf(cx),dl=doorsIn(h),pool=dl.length?dl:DOORS.map(d=>(d[0]+d[1])/2);
+  const dx=pool.reduce((a,b)=>Math.abs(b-cx)<Math.abs(a-cx)?b:a,pool[0]),hw=(r[1]-r[0])/2;
+  const along=[Math.min(r[0],dx-hw),Math.max(r[1],dx+hw),r[2],r[3]];     // sideways run to the door
+  const out=[dx-hw,dx+hw,FLOOR.z0-1,r[2]];                                // straight out to the door wall
+  return {dx,h,along,out,pts:[[cx,(r[2]+r[3])/2],[dx,(r[2]+r[3])/2],[dx,FLOOR.z0-1.2]]};
+}
+const laneOf=r=>routeOf(r).out;
 function slotValid(u,sl,others,blockers,gap){
   const rot=sl.rot?1:0,r=fp(sl.x,sl.z,rot,u.len,u.wid),sp=spanOf(u);
   return inFloor(r)&&!blockers.some(o=>hit(r,o,0.2))&&!others.some(p=>(!p.t||tOv(p.t,sp))&&hit(r,p.r||p,gap));
 }
 function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 /* boxed in: P's straight lift to the door wall is blocked by Q, which finishes later and is on the floor at the same time */
-function boxed(P,Q){return P!==Q&&tOv(P.t,Q.t)&&Q.f>P.f&&hit(laneOf(P.r),Q.r,0)}
-function genPlace(free,fixed,variant){
-  const gap=variant===1?1.6:GAP,mid=(FLOOR.x0+FLOOR.x1)/2,blockers=OBST.concat(KEEP_CLEAR),rnd=mulberry(7+variant*31);
+function boxed(P,Q){if(P===Q||!tOv(P.t,Q.t)||!(Q.f>P.f))return false;const R=routeOf(P.r);return hit(R.out,Q.r,0)||hit(R.along,Q.r,0)}
+function genPlace(free,fixed,variant,seed){
+  const gap=variant===1?1.6:GAP,mid=(FLOOR.x0+FLOOR.x1)/2,blockers=OBST.concat(KEEP_CLEAR),rnd=mulberry(7+seed*131);
   const dh=[doorsIn(0),doorsIn(1)],allD=DOORS.map(d=>(d[0]+d[1])/2),zw=variant===2?0.4:1.4;
   const order0=free.map(u=>({u,id:u.id,f:finishOf(u),t:spanOf(u)})).sort((a,b)=>a.f-b.f||(b.u.len*b.u.wid)-(a.u.len*a.u.wid)||(a.id<b.id?-1:1));
   const n=order0.length;order0.forEach((e,i)=>e.w=2-i/Math.max(1,n));
@@ -599,7 +607,7 @@ function genPlace(free,fixed,variant){
       const e={u:e0.u,id:e0.id,f:e0.f,t:e0.t,w:e0.w,free:true};let best=null;
       for(let x=FLOOR.x0+WALL_MARGIN;x<=FLOOR.x1;x+=1)for(let z=FLOOR.z1-WALL_MARGIN;z>=FLOOR.z0;z-=1)for(const rot of [0,1]){
         const r=rectOf(e.u,x,z,rot);if(!okAt(e,r,placed))continue;
-        const c=unitCost(e,r,placed);if(!best||c<best.c)best={c,r,rot};
+        const c=unitCost(e,r,placed)+(seed>0?rnd()*4:0);if(!best||c<best.c)best={c,r,rot};
       }
       if(best){e.r=best.r;e.rot=best.rot;placed.push(e);mine.push(e)}else{e.nofit=true;mine.push(e)}
     });
@@ -632,7 +640,7 @@ function genPlace(free,fixed,variant){
 }
 function layout(){
   const arr=[...units.values()];
-  const key=layoutVariant+'#'+arr.map(u=>[u.id,u.status,u.len,u.wid,u.pos?u.pos.x+','+u.pos.z+','+u.pos.rot:'',u.slot?u.slot.x+','+u.slot.z+','+u.slot.rot:'',(u.status==='not_started'||inWh(u))?finishOf(u):''].join(':')).sort().join('|');
+  const key=laySeed+(layPreview?'p':'a')+'#'+arr.map(u=>[u.id,u.status,u.len,u.wid,u.pos?u.pos.x+','+u.pos.z+','+u.pos.rot:'',u.slot?u.slot.x+','+u.slot.z+','+u.slot.rot:'',(u.status==='not_started'||inWh(u))?finishOf(u):''].join(':')).sort().join('|');
   if(key===layoutCache.key)return layoutCache;
   const slots=new Map();
   const fixed=arr.filter(u=>inWh(u)&&u.pos).map(u=>({r:fp(u.pos.x,u.pos.z,u.pos.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u),id:u.id}));
@@ -641,10 +649,10 @@ function layout(){
   const planned=arr.filter(u=>u.status==='not_started'||(inWh(u)&&!u.pos));
   const blockers=OBST.concat(KEEP_CLEAR),agreed=[],free=[];
   planned.forEach(u=>{
-    if(u.status==='not_started'&&u.slot&&slotValid(u,u.slot,fixed.concat(agreed),blockers,0.4)){
+    if(!layPreview&&u.status==='not_started'&&u.slot&&slotValid(u,u.slot,fixed.concat(agreed),blockers,0.4)){
       const r=fp(u.slot.x,u.slot.z,u.slot.rot?1:0,u.len,u.wid);agreed.push({r,f:finishOf(u),t:spanOf(u),id:u.id});slots.set(u.id,{x:u.slot.x,z:u.slot.z,rot:u.slot.rot?Math.PI/2:0,agreed:true})}
     else free.push(u)});
-  const g=genPlace(free,fixed.concat(agreed),layoutVariant);
+  const g=genPlace(free,fixed.concat(agreed),laySeed%3,laySeed);
   g.out.forEach((v,id)=>slots.set(id,v));
   let ov=0;g.nofit.forEach(id=>slots.set(id,{x:-40+8*(ov++%12),z:15+Math.floor(ov/12)*6,rot:0,nofit:true}));
   layoutCache={key,slots,nofit:g.nofit,score:g.score,ents:fixed.concat(agreed)};return layoutCache;
@@ -1329,7 +1337,7 @@ $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
-let craneOn=false;const craneGroup=new THREE.Group();scene.add(craneGroup);
+let craneOn=true;const craneGroup=new THREE.Group();scene.add(craneGroup);
 function drawCranes(){
   while(craneGroup.children.length){const c=craneGroup.children[0];craneGroup.remove(c);if(c.geometry)c.geometry.dispose();if(c.material&&c.material.map)c.material.map.dispose();if(c.material)c.material.dispose()}
   if(!craneOn||tab!=='3d')return;
@@ -1341,32 +1349,35 @@ function drawCranes(){
   const L=layout(),ents=[];
   units.forEach(u=>{if(u.status!=='not_started'&&!(inWh(u)))return;const s=L.slots.get(u.id);if(!s||s.nofit||(s.shared&&selected!==u.id))return;
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
-  ents.forEach(P=>{const bad=ents.some(Q=>boxed(P,Q));const ln=laneOf(P.r);
-    pl(ln[0]+0.15,ln[1]-0.15,F.z0,ln[3],bad?0xdc2626:0x16a34a,bad?0.32:0.16,0.05)});
+  const dateTxt=u=>{const sp=spanOf(u);const f=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});return f(sp[0])+' \u2192 '+f(sp[1]-D1)};
+  ents.forEach(P=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),col=bad?0xdc2626:0x16a34a,op=bad?0.34:0.2;
+    if(R.along[1]-R.along[0]>P.r[1]-P.r[0]+0.2)pl(R.along[0]+0.15,R.along[1]-0.15,R.along[2]+0.15,R.along[3]-0.15,col,op*0.8,0.05);
+    pl(R.out[0]+0.15,R.out[1]-0.15,R.out[2],R.out[3],col,op,0.05);
+    const t=textSprite(P.u.id+'  '+dateTxt(P.u),{size:36,fg:'#1f2933',bg:'rgba(255,255,255,0.9)',height:1.0});t.position.set((P.r[0]+P.r[1])/2,UNIT_H+2.3,(P.r[2]+P.r[3])/2);craneGroup.add(t)});
 }
 /* ---------- layout bar: pick one of three generated layouts, agree it, or drag a plantroom to adjust ---------- */
 function paintLay(){
   const n=[...units.values()].filter(u=>u.status==='not_started').length,ag=[...units.values()].filter(u=>u.status==='not_started'&&u.slot).length;
-  $('layTxt').textContent=n?(ag?ag+' of '+n+' agreed':n+' to place'):'Nothing to place';
-  [0,1,2].forEach(i=>$('lay'+i).classList.toggle('on',layoutVariant===i));
-  $('layOk').disabled=!n;$('layClr').disabled=!ag;
+  const sc=n?layout().score:null;
+  $('layTxt').textContent=n?((layPreview?'Preview':ag?ag+' of '+n+' agreed':n+' to place')+(sc?' · boxed in '+sc.boxed+' · travel '+Math.round(sc.travel)+' m':'')):'Nothing to place';
+  $('layOk').disabled=!n||(!layPreview&&ag===n);$('layClr').disabled=!ag&&!layPreview;
 }
-[0,1,2].forEach(i=>$('lay'+i).addEventListener('click',()=>{layoutVariant=i;layoutCache={key:'',slots:new Map(),nofit:[]};refresh();paintLay()}));
+$('layRe').addEventListener('click',()=>{laySeed++;layPreview=true;layoutCache={key:'',slots:new Map(),nofit:[]};refresh()});
 $('layCr').addEventListener('click',()=>{craneOn=!craneOn;$('layCr').classList.toggle('on',craneOn);drawCranes()});
 $('layOk').addEventListener('click',async()=>{
   const L=layout();
   for(const u of [...units.values()].filter(u=>u.status==='not_started')){const s=L.slots.get(u.id);if(!s||s.nofit)continue;
     const slot={x:Math.round(s.x*100)/100,z:Math.round(s.z*100)/100,rot:s.rot?1:0};
     if(!u.slot||u.slot.x!==slot.x||u.slot.z!==slot.z||u.slot.rot!==slot.rot)await saveUnit(Object.assign({},u,{slot}))}
-  paintLay();
+  layPreview=false;layoutCache={key:'',slots:new Map(),nofit:[]};refresh();
 });
 $('layClr').addEventListener('click',async()=>{
   for(const u of [...units.values()].filter(u=>u.slot&&u.status==='not_started')){const n=Object.assign({},u);delete n.slot;await saveUnit(n)}
-  layoutCache={key:'',slots:new Map(),nofit:[]};refresh();paintLay();
+  laySeed=0;layPreview=false;layoutCache={key:'',slots:new Map(),nofit:[]};refresh();
 });
 let layDrag=null;
 canvas.addEventListener('pointerdown',e=>{
-  if(!document.body.classList.contains('admin')||edit.on||placing||tab!=='3d'||e.button!==0)return;
+  if(!document.body.classList.contains('admin')||edit.on||placing||tab!=='3d'||e.button!==0||layPreview)return;
   const r=canvas.getBoundingClientRect(),m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(m,camera);
   const h=rc.intersectObjects([...views.values()].filter(v=>v.group.visible).map(v=>v.mesh),false)[0];if(!h)return;
   const u=units.get(h.object.userData.id);if(!u||u.status!=='not_started')return;
