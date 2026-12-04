@@ -187,6 +187,17 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 #hov{position:fixed;z-index:90;pointer-events:none;background:rgba(15,23,42,.92);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.45;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #hov.hide{display:none}
 
+#editBar{position:absolute;left:10px;top:50px;z-index:5;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:520px;box-shadow:0 4px 14px rgba(0,0,0,.12);font-size:12px}
+#editBar.hide{display:none}
+#editInfo{font-weight:650;margin-bottom:6px;font-size:13px}
+#editBar .erow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+#editBar .btn{padding:4px 9px;font-size:12px}
+#editBar .btn.pri{background:#16a34a;color:#fff;border-color:#16a34a}
+#editBar .btn.on{background:#fee2e2;border-color:#dc2626}
+#editBar .btn:disabled{opacity:.45}
+
+#editBar{top:auto;bottom:10px}
+
 </style>
 </head>
 <body>
@@ -209,6 +220,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="false">Labels</button>
         <button id="tZone" aria-pressed="true">Build area</button>
+        <button id="tEdit" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
       </span>
@@ -219,6 +231,10 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <span><i class="dot" style="background:#2563eb"></i>Sent for delivery (truck)</span>
       <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
     </div>
+    <div id="editBar" class="hide"><div id="editInfo"></div><div class="erow">
+      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
+      <button id="eCancel" class="btn">Cancel</button><button id="eSave" class="btn pri">Save area</button></div>
+      <div class="muted" id="eHelp">Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.</div></div>
     <div id="banner" class="banner hide"></div>
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
@@ -461,6 +477,12 @@ function checkSpot(u,x,z,rot){
   const o=OBST.find(o=>hit(r,o,0.2));if(o)return 'Overlaps: '+o[4];
   if(lockedRects(u.id).some(l=>hit(r,l,0.4)))return 'Overlaps a started plantroom';
   return '';
+}
+const savedFloor={};
+function useCfg(v){
+  Object.assign(FLOOR,v.floor);OBST.length=0;(v.obst||[]).forEach(o=>OBST.push(o));
+  KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
+  layoutCache={key:'',slots:new Map(),nofit:[]};
 }
 let layoutCache={key:'',slots:new Map(),nofit:[]};
 function layout(){
@@ -884,6 +906,7 @@ window.isPlacing=()=>!!placing;
 let downXY=null;
 canvas.addEventListener('pointerdown',e=>{downXY=[e.clientX,e.clientY]});
 canvas.addEventListener('pointerup',async e=>{
+  if(edit.on)return;
   if(!downXY||Math.hypot(e.clientX-downXY[0],e.clientY-downXY[1])>5)return;
   const r=canvas.getBoundingClientRect();
   const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
@@ -903,6 +926,7 @@ canvas.addEventListener('pointerup',async e=>{
 const hov=document.createElement('div');hov.id='hov';hov.className='hide';document.body.appendChild(hov);
 let hovQ=null;
 canvas.addEventListener('pointermove',e=>{
+  if(edit.on)return;
   if(e.buttons){hoverId=null;hov.classList.add('hide');return}
   const cx=e.clientX,cy=e.clientY;if(hovQ)return;
   hovQ=requestAnimationFrame(()=>{hovQ=null;
@@ -928,6 +952,79 @@ window.addEventListener('keydown',e=>{
   if(e.key==='r'||e.key==='R'){placing.rot=placing.rot?0:1;banner('Click the floor to place '+placing.id+(placing.rot?' (rotated)':'')+' – R rotates, Esc cancels')}
 });
 function banner(t){const b=$('banner');b.textContent=t||'';b.classList.toggle('hide',!t)}
+
+/* ---------- warehouse edit mode: set the real usable floor and no-go zones ---------- */
+const edit={on:false,adding:false,sel:-1,drag:null,backup:null,draw:null};
+const handleGroup=new THREE.Group();handleGroup.visible=false;scene.add(handleGroup);
+const snap1=v=>Math.round(v*10)/10;
+const gPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function groundPt(e){const r=canvas.getBoundingClientRect();const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);const rc=new THREE.Raycaster();rc.setFromCamera(m,camera);const p=new THREE.Vector3();return rc.ray.intersectPlane(gPlane,p)?p:null}
+function editInfo(){const W=FLOOR.x1-FLOOR.x0,D=FLOOR.z1-FLOOR.z0,uw=W-2*WALL_MARGIN,ud=D-2*WALL_MARGIN,nog=OBST.reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0);
+  $('editInfo').textContent='Floor '+W.toFixed(1)+' × '+D.toFixed(1)+' m · usable '+Math.max(0,uw*ud-nog).toFixed(0)+' m² after the '+WALL_MARGIN+' m wall margin and '+OBST.length+' no-go zone'+(OBST.length===1?'':'s');
+  $('eDel').disabled=edit.sel<0}
+function rebuildHandles(){
+  while(handleGroup.children.length){const c=handleGroup.children[0];handleGroup.remove(c);c.geometry.dispose()}
+  const add=(x,z,keys,kind,col,r)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r||0.55,16,12),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95}));m.position.set(x,0.4,z);m.renderOrder=20;m.userData={keys,kind};handleGroup.add(m)};
+  const F=FLOOR,mx=(F.x0+F.x1)/2,mz=(F.z0+F.z1)/2;
+  [[F.x0,F.z0,['x0','z0']],[F.x1,F.z0,['x1','z0']],[F.x1,F.z1,['x1','z1']],[F.x0,F.z1,['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'floor',0x16a34a,1.0));
+  [[mx,F.z0,['z0']],[mx,F.z1,['z1']],[F.x0,mz,['x0']],[F.x1,mz,['x1']]].forEach(c=>add(c[0],c[1],c[2],'floor',0x4ade80,0.8));
+  const o=OBST[edit.sel];
+  if(o){[[o[0],o[2],['x0','z0']],[o[1],o[2],['x1','z0']],[o[1],o[3],['x1','z1']],[o[0],o[3],['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'zone',0xdc2626,0.8));add((o[0]+o[1])/2,(o[2]+o[3])/2,['move'],'zone',0xf97316,0.9)}
+}
+function editRedraw(){layoutCache={key:'',slots:new Map(),nofit:[]};buildZones();rebuildHandles();editInfo()}
+function applyKeys(t,keys,p,isZone){
+  const I={x0:0,x1:1,z0:2,z1:3};const get=k=>isZone?t[I[k]]:t[k],set=(k,v)=>{if(isZone)t[I[k]]=v;else t[k]=v};
+  keys.forEach(k=>{const v=snap1(k[0]==='x'?p.x:p.z);set(k,v)});
+  const min=isZone?0.3:5;
+  if(get('x1')-get('x0')<min){if(keys.includes('x0'))set('x0',get('x1')-min);else set('x1',get('x0')+min)}
+  if(get('z1')-get('z0')<min){if(keys.includes('z0'))set('z0',get('z1')-min);else set('z1',get('z0')+min)}
+}
+canvas.addEventListener('pointerdown',e=>{
+  if(!edit.on)return;
+  const p=groundPt(e);if(!p)return;
+  if(edit.adding){controls.enabled=false;edit.draw={x:snap1(p.x),z:snap1(p.z)};OBST.push([edit.draw.x,edit.draw.x+0.1,edit.draw.z,edit.draw.z+0.1,'No-go zone']);edit.sel=OBST.length-1;e.stopImmediatePropagation();editRedraw();return}
+  const r=canvas.getBoundingClientRect(),m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(m,camera);
+  const h=rc.intersectObjects(handleGroup.children,false)[0];
+  if(h){controls.enabled=false;edit.drag={h:h.object,start:p.clone(),orig:edit.sel>=0?OBST[edit.sel].slice():null};e.stopImmediatePropagation();return}
+  const i=OBST.findIndex(o=>p.x>=o[0]&&p.x<=o[1]&&p.z>=o[2]&&p.z<=o[3]);
+  if(i!==edit.sel){edit.sel=i;rebuildHandles();editInfo()}
+},true);
+window.addEventListener('pointermove',e=>{
+  if(!edit.on||(!edit.drag&&!edit.draw))return;
+  const p=groundPt(e);if(!p)return;
+  if(edit.draw){const o=OBST[edit.sel];o[0]=Math.min(edit.draw.x,snap1(p.x));o[1]=Math.max(edit.draw.x,snap1(p.x))+0.1;o[2]=Math.min(edit.draw.z,snap1(p.z));o[3]=Math.max(edit.draw.z,snap1(p.z))+0.1;buildZones();return}
+  const {h,start,orig}=edit.drag,k=h.userData.keys;
+  if(h.userData.kind==='floor'){applyKeys(FLOOR,k,p,false)}
+  else{const o=OBST[edit.sel];if(k[0]==='move'){const dx=snap1(p.x-start.x),dz=snap1(p.z-start.z);o[0]=orig[0]+dx;o[1]=orig[1]+dx;o[2]=orig[2]+dz;o[3]=orig[3]+dz}else applyKeys(o,k,p,true)}
+  editRedraw();
+});
+window.addEventListener('pointerup',()=>{
+  if(!edit.on)return;
+  if(edit.draw){edit.draw=null;const o=OBST[edit.sel];
+    if(o&&(o[1]-o[0]<0.5||o[3]-o[2]<0.5)){OBST.splice(edit.sel,1);edit.sel=-1}
+    else if(o){const n=prompt('Name this no-go zone (for example: Pillar, Switchboard, Storage)','No-go zone');o[4]=(n&&n.trim())||'No-go zone'}
+    edit.adding=false;$('eAdd').classList.remove('on');editRedraw();refresh()}
+  if(edit.drag){edit.drag=null;refresh()}
+  controls.enabled=true;
+});
+$('eAdd').addEventListener('click',()=>{edit.adding=!edit.adding;$('eAdd').classList.toggle('on',edit.adding);$('eHelp').textContent=edit.adding?'Drag a rectangle on the floor to mark the no-go zone.':'Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.'});
+$('eDel').addEventListener('click',()=>{if(edit.sel>=0){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
+window.addEventListener('keydown',e=>{if(edit.on&&(e.key==='Delete'||e.key==='Backspace')&&edit.sel>=0&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
+$('eReset').addEventListener('click',()=>{const d=SITES.find(x=>x.k===SITE)||SITES[0];useCfg({floor:d.floor,obst:d.obst||[]});edit.sel=-1;editRedraw();refresh()});
+function setEdit(on){
+  edit.on=on;edit.adding=false;edit.sel=-1;$('eAdd').classList.remove('on');
+  $('tEdit').setAttribute('aria-pressed',on);$('editBar').classList.toggle('hide',!on);handleGroup.visible=on;
+  if(on){zoneGroup.visible=true;$('tZone').setAttribute('aria-pressed','true');edit.backup={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice())};rebuildHandles();editInfo();$('legend3d').classList.add('hide')}
+  else{banner('');controls.enabled=true;if(tab==='3d')$('legend3d').classList.remove('hide')}
+}
+$('tEdit').addEventListener('click',()=>{if(tab!=='3d')showTab('3d');setEdit(!edit.on)});
+$('eCancel').addEventListener('click',()=>{if(edit.backup)useCfg(edit.backup);buildZones();setEdit(false);refresh()});
+$('eSave').addEventListener('click',()=>{
+  const v={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),at:new Date().toISOString()};
+  savedFloor[SITE]=v;if(db)db.collection('settings').doc('floor-'+SITE).set(v);
+  setEdit(false);flash($('scanMsg'),'Warehouse area saved',true);refresh();
+});
+
 function toggle(btn,fn){btn.addEventListener('click',()=>{const on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',on);fn(on)})}
 /* plan PDF: true wall outline (model sliced ~1 m above floor), build area, locked and planned plantrooms */
 function wallSegments(h){
@@ -1485,6 +1582,7 @@ function setSite(k){
   OBST.length=0;(d.obst||[]).forEach(o=>OBST.push(o));
   DOORS.length=0;(d.doors||[]).forEach(o=>DOORS.push(o));
   KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
+  if(savedFloor[d.k])useCfg(savedFloor[d.k]);
   layoutCache={key:'',slots:new Map(),nofit:[]};
   units=new Map([...allUnits].filter(([i,u])=>siteOf(u)===SITE));
   if(selected&&!units.has(selected))selected=null;
@@ -1591,6 +1689,7 @@ $('calFile').addEventListener('change',async e=>{
 /* ---------- shared store ---------- */
 function attachDb(d){
   db=d;const timer=setTimeout(()=>setSync('Shared store not responding','warn'),10000);
+  SITES.forEach(x=>{try{d.collection('settings').doc('floor-'+x.k).onSnapshot(r=>{const v=r.exists?r.data():null;if(!v||!v.floor)return;savedFloor[x.k]=v;if(x.k===SITE&&!edit.on){useCfg(v);buildZones();refresh()}},()=>{})}catch(e){}});
   d.collection('programme').onSnapshot(snap=>{prog=snap.docs.map(x=>x.data());renderCal()},()=>{});
   d.collection('plantrooms').onSnapshot(snap=>{
     clearTimeout(timer);const m=new Map();
