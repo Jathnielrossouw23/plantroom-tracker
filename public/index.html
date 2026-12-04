@@ -184,6 +184,9 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 .calcap.act.hi{background:#fef3c7;color:#92400e}
 .calcap.act.over{background:#fee2e2;color:#b91c1c}
 
+#hov{position:fixed;z-index:90;pointer-events:none;background:rgba(15,23,42,.92);color:#fff;border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.45;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#hov.hide{display:none}
+
 </style>
 </head>
 <body>
@@ -204,7 +207,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <span id="viewTools" style="display:flex;gap:6px;flex-wrap:wrap">
         <button id="tRoof" aria-pressed="true">Roof</button>
         <button id="tWalls" aria-pressed="true">Walls</button>
-        <button id="tLabels" aria-pressed="true">Labels</button>
+        <button id="tLabels" aria-pressed="false">Labels</button>
         <button id="tZone" aria-pressed="true">Build area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
@@ -215,7 +218,6 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
       <span><i class="dot" style="background:#2563eb"></i>Sent for delivery (truck)</span>
       <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
-      <span class="muted">On site / in place: site map only</span>
     </div>
     <div id="banner" class="banner hide"></div>
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
@@ -777,8 +779,6 @@ function buildZones(){
   flat([FLOOR.x0+WALL_MARGIN,FLOOR.x1-WALL_MARGIN,FLOOR.z0+WALL_MARGIN,FLOOR.z1-WALL_MARGIN],0x22c55e,0.10,0.04);
   OBST.forEach(o=>flat(o,0xef4444,0.22,0.05));
   KEEP_CLEAR.forEach(o=>flat(o,0xf59e0b,0.14,0.05));
-  const t=textSprite('PLANTROOM BUILD AREA',{size:44,fg:'#475569',bg:'rgba(255,255,255,0.85)',height:1.4});t.position.set(0,0.8,(FLOOR.z0+FLOOR.z1)/2);zoneGroup.add(t);
-  const y=textSprite('YARD / TRUCKS',{size:44,fg:'#475569',bg:'rgba(255,255,255,0.85)',height:1.4});y.position.set(0,0.8,FLOOR.z0-20);zoneGroup.add(y);
 }
 
 /* truck (simple model) */
@@ -858,7 +858,7 @@ function sync3d(){
   });
   views.forEach((v,id)=>{const on=id===selected;v.mat.emissive.setHex(on?0x4455aa:0x000000);v.edges.material.color.setHex(on?0x1d4ed8:0x1c2430)});
 }
-let labelsOn=true,focusT=null,homePlaced=false,tab='3d';
+let labelsOn=false,hoverId=null,focusT=null,homePlaced=false,tab='3d';
 let lastT=performance.now();
 function tick(){
   requestAnimationFrame(tick);
@@ -866,7 +866,8 @@ function tick(){
   if(tab!=='3d')return;
   if(sceneryGroup.visible)tickScenery(dt);
   views.forEach(v=>{if(!v.target)return;const p=v.group.position,t=v.target;
-    p.x+=(t.x-p.x)*0.12;p.z+=(t.z-p.z)*0.12;v.group.rotation.y+=(t.rot-v.group.rotation.y)*0.12;v.label.visible=labelsOn});
+    p.x+=(t.x-p.x)*0.12;p.z+=(t.z-p.z)*0.12;v.group.rotation.y+=(t.rot-v.group.rotation.y)*0.12;v.label.visible=labelsOn||hoverId===v.mesh.userData.id});
+  zoneGroup.children.forEach(c=>{if(c.isSprite)c.visible=labelsOn});
   if(focusT){controls.target.lerp(focusT,0.12);if(controls.target.distanceTo(focusT)<0.05)focusT=null}
   controls.update();
   const w=canvas.clientWidth,h=canvas.clientHeight,pr=renderer.getPixelRatio();
@@ -899,6 +900,28 @@ canvas.addEventListener('pointerup',async e=>{
   const h=rc.intersectObjects([...views.values()].filter(v=>v.group.visible).map(v=>v.mesh),false)[0];
   if(h)select(h.object.userData.id,false);
 });
+const hov=document.createElement('div');hov.id='hov';hov.className='hide';document.body.appendChild(hov);
+let hovQ=null;
+canvas.addEventListener('pointermove',e=>{
+  if(e.buttons){hoverId=null;hov.classList.add('hide');return}
+  const cx=e.clientX,cy=e.clientY;if(hovQ)return;
+  hovQ=requestAnimationFrame(()=>{hovQ=null;
+    const r=canvas.getBoundingClientRect();
+    const m=new THREE.Vector2(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1);
+    const rc=new THREE.Raycaster();rc.setFromCamera(m,camera);
+    const vs=[...views.values()].filter(v=>v.group.visible);
+    const h=rc.intersectObjects(vs.map(v=>v.mesh),false)[0];
+    const id=h?h.object.userData.id:null;
+    if(id!==hoverId){hoverId=id;canvas.style.cursor=id?'pointer':''}
+    if(!id){hov.classList.add('hide');return}
+    const u=units.get(id);if(!u){hov.classList.add('hide');return}
+    const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length;
+    hov.textContent='';hov.appendChild(el('b','',u.id+(u.name?' · '+u.name:'')));
+    hov.appendChild(el('div','',STATUS[LEGACY[u.status]||u.status].label+(u.job?' · '+u.job:'')));
+    hov.appendChild(el('div','',n+' of 9 workstreams · '+u.len+' × '+u.wid+' m'));
+    hov.classList.remove('hide');hov.style.left=Math.min(innerWidth-230,cx+14)+'px';hov.style.top=(cy+14)+'px'});
+});
+canvas.addEventListener('pointerleave',()=>{hoverId=null;hov.classList.add('hide')});
 window.addEventListener('keydown',e=>{
   if(!placing)return;
   if(e.key==='Escape'){placing=null;banner('')}
