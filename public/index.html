@@ -279,6 +279,18 @@ body:not(.admin) .calplan .h{display:none}
 #sec input[type=range]{width:110px;accent-color:#2563eb}
 #sec span{min-width:70px;color:#475569}
 
+#cap{position:absolute;inset:0;background:#f4f6f9;display:none;z-index:2;flex-direction:column;padding-top:50px;box-sizing:border-box}
+#cap.on{display:flex}
+.caphd{display:flex;align-items:center;gap:12px;padding:4px 12px 8px;flex-wrap:wrap;font-size:13px;background:#fff;border-bottom:1px solid var(--line)}
+#capBody{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.capcard{background:#fff;border:1px solid var(--line);padding:10px;position:relative}
+.capcard canvas{width:100%;height:auto;display:block}
+.capcard h3{margin:0 0 8px;font-size:15px}
+.capdl{position:absolute;right:10px;top:8px;z-index:1}
+.capw{padding:5px 8px;margin:3px 0;border-left:5px solid #94a3b8;font-size:13px;background:#f8fafc}
+.capw.r{border-color:#dc2626}.capw.a{border-color:#f59e0b}.capw.g{border-color:#16a34a}
+.capdl{top:auto;bottom:8px}
+
 </style>
 </head>
 <body>
@@ -312,6 +324,7 @@ body:not(.admin) .calplan .h{display:none}
       <button id="t3d" class="ico" title="Warehouse 3D" aria-label="Warehouse 3D" aria-pressed="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7"/><path d="M7 16h10"/></svg></button>
       <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
       <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
+      <button id="tCap" class="ico" title="Capacity and reports" aria-label="Capacity and reports" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M4 20V4M4 20h16"/><rect x="7" y="12" width="3" height="8"/><rect x="12" y="8" width="3" height="12"/><rect x="17" y="5" width="3" height="15"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
     <div class="legend" id="legend3d">
@@ -332,6 +345,10 @@ body:not(.admin) .calplan .h{display:none}
       <button class="btn calimp adm" id="calMake" type="button">Create plantrooms from schedule</button>
       <label class="btn calimp adm">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
+    <div id="cap"><div class="caphd"><b>Capacity &amp; reports</b>
+      <label>Sheet month <input type="month" id="capM"></label><label>Snapshot <select id="capD"><option value="0">Start of month</option><option value="14">Mid-month</option><option value="-1">End of month</option></select></label>
+      <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button><button class="btn sm" id="capAll" type="button">All charts PNG</button></div>
+      <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="1600" height="1130"></canvas></div><div id="capCharts"></div></div></div>
     <div class="map" id="map">
       <svg id="svg"></svg>
       <div class="mapctl"><button id="mZin" title="Zoom in">+</button><button id="mZout" title="Zoom out">−</button><button id="mFit" title="Fit" style="font-size:12px">Fit</button></div>
@@ -1386,7 +1403,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 function showTab(t){
   tab=t;$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
-  $('map').classList.toggle('on',t==='map');
+  $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
   $('legend3d').classList.toggle('hide',t!=='3d');if(typeof drawCranes==='function')drawCranes();$('lay').style.display=t==='3d'?'flex':'none';$('tl').style.display=t==='3d'?'flex':'none';$('sec').style.display=t==='3d'?'flex':'none';
   if(t==='map'){requestAnimationFrame(()=>{if(!mv.init)fitMap();drawMap()})}
@@ -1396,6 +1413,7 @@ function showTab(t){
 $('t3d').addEventListener('click',()=>{picker=null;showTab('3d')});
 $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
+$('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
 let craneOn=false;const craneGroup=new THREE.Group();scene.add(craneGroup);
@@ -1435,6 +1453,135 @@ function applySec(){
 ['secH','secV','secHr','secVr'].forEach(i=>$(i).addEventListener('input',applySec));
 $('secF').addEventListener('click',()=>{secFlip=!secFlip;applySec()});
 $('secTop').addEventListener('click',()=>{const t=controls.target;camera.position.set(t.x,Math.max(60,(FLOOR.x1-FLOOR.x0)*0.9),t.z+0.01);controls.update()});
+
+/* ---------- capacity and reports: space by week / project, output, progress, watch list, monthly sheet (all exportable as PNG) ---------- */
+const ALLOW=1.5;                                            // working allowance round each module (m)
+const capFoot=u=>(u.len+ALLOW)*(u.wid+ALLOW);
+function capUsable(){const F=FLOOR;let a=(F.x1-F.x0)*(F.z1-F.z0);OBST.forEach(o=>{const w=Math.max(0,Math.min(o[1],F.x1)-Math.max(o[0],F.x0)),h=Math.max(0,Math.min(o[3],F.z1)-Math.max(o[2],F.z0));a-=w*h});return Math.max(1,a)}
+const capJob=u=>u.job||u.id;
+const capHue=(i,n)=>'hsl('+Math.round((i*137.508)%360)+',62%,48%)';
+const fmtS=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'});
+function capWeeks(){const w0=wkStart(Date.now())-4*WEEK,a=[];for(let i=0;i<44;i++)a.push(w0+i*WEEK);return a}
+function capIn(t0,t1){return [...units.values()].filter(u=>{const p=planOf(u);return !p.dflt&&p.p0<t1&&p.p1>t0})}
+function weekLab(t){const d=new Date(t);return String(Math.ceil((((d-new Date(Date.UTC(d.getUTCFullYear(),0,1)))/DAY)+new Date(Date.UTC(d.getUTCFullYear(),0,1)).getUTCDay()+1)/7))}
+function drawChart(cv,o){
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.fillStyle='#fff';c.fillRect(0,0,W,H);
+  c.fillStyle='#0f172a';c.font='bold 20px Inter,Arial,sans-serif';c.textBaseline='alphabetic';c.fillText(o.title,16,28);
+  c.font='12px Inter,Arial,sans-serif';let lx=W-16;[...o.series].reverse().forEach(sr=>{if(!sr.name)return;const tw=c.measureText(sr.name).width;lx-=tw;c.fillStyle='#334155';c.fillText(sr.name,lx,26);lx-=16;c.fillStyle=sr.color;c.fillRect(lx,16,11,11);lx-=18});
+  const L=64,R=16,T=48,B=o.rot?84:54,pw=W-L-R,ph=H-T-B,n=o.labels.length||1;
+  const all=o.series.flatMap(sr=>sr.v),stk=o.stacked?o.labels.map((_,i)=>o.series.reduce((a,sr)=>a+Math.max(0,sr.v[i]||0),0)):all;
+  let mx=o.ymax||Math.max(1,...stk,...(o.ref?[o.ref]:[]))*1.1,mn=o.ymin!=null?o.ymin:Math.min(0,...all);
+  const Y=v=>T+ph-(v-mn)/(mx-mn)*ph,step=niceStep((mx-mn)/5);
+  c.strokeStyle='#e2e8f0';c.fillStyle='#64748b';c.textAlign='right';c.font='12px Inter,Arial,sans-serif';
+  for(let v=Math.ceil(mn/step)*step;v<=mx+1e-9;v+=step){c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-R,Y(v));c.stroke();c.fillText(v+(o.unit||''),L-8,Y(v)+4)}
+  c.textAlign='left';c.fillStyle='#64748b';if(o.ylab){c.save();c.translate(14,T+ph/2);c.rotate(-Math.PI/2);c.textAlign='center';c.fillText(o.ylab,0,0);c.restore()}
+  const bw=pw/n,g=o.series.length,inner=o.stacked?bw*0.72:bw*0.78/g;
+  o.labels.forEach((lb,i)=>{const x0=L+i*bw+bw*0.14;let acc=0;
+    o.series.forEach((sr,k)=>{const v=sr.v[i]||0;if(!v)return;const col=sr.cf?sr.cf(v,i):sr.color;c.fillStyle=col;
+      if(o.stacked){c.fillRect(x0,Y(acc+v),inner,Y(acc)-Y(acc+v));acc+=v}else{const x=x0+k*inner;c.fillRect(x,Math.min(Y(v),Y(0)),inner-1,Math.abs(Y(v)-Y(0)))}});
+    const every=o.rot?1:Math.ceil(n/26);if(i%every===0){c.fillStyle='#475569';c.font='11px Inter,Arial,sans-serif';
+      if(o.rot){c.save();c.translate(L+i*bw+bw/2,T+ph+14);c.rotate(-Math.PI/3);c.textAlign='right';c.fillText(lb,0,0);c.restore()}else{c.textAlign='center';c.fillText(lb,L+i*bw+bw/2,T+ph+16)}}});
+  if(o.ref){c.setLineDash([6,4]);c.strokeStyle='#dc2626';c.beginPath();c.moveTo(L,Y(o.ref));c.lineTo(W-R,Y(o.ref));c.stroke();c.setLineDash([])}
+  if(mn<0){c.strokeStyle='#475569';c.beginPath();c.moveTo(L,Y(0));c.lineTo(W-R,Y(0));c.stroke()}
+  if(o.mark!=null){const x=L+o.mark*bw+bw/2;c.setLineDash([3,3]);c.strokeStyle='#ca8a04';c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();c.setLineDash([]);c.fillStyle='#eab308';c.beginPath();c.arc(x,T-6,5,0,7);c.fill();c.fillStyle='#854d0e';c.textAlign='center';c.font='11px Inter,Arial,sans-serif';c.fillText('Now',x,T-14)}
+  if(o.sub){c.fillStyle='#64748b';c.textAlign='left';c.font='12px Inter,Arial,sans-serif';c.fillText(o.sub,16,H-10)}
+}
+function niceStep(r){const p=Math.pow(10,Math.floor(Math.log10(Math.max(r,1e-9)))),f=r/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p}
+function capData(){
+  const A=capUsable(),wks=capWeeks(),now=Date.now(),cur=wks.findIndex(w=>now>=w&&now<w+WEEK),SD=stageDates();
+  const wk=wks.map(w=>{const us=capIn(w,w+WEEK);return {w,us,area:us.reduce((a,u)=>a+capFoot(u),0)}});
+  return {A,wks,cur,wk,SD,now};
+}
+function drawAllCharts(){
+  const D=capData(),box=$('capCharts'),mk=(id,h)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=1600;cv.height=h||420;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>dlCanvas(cv,id));w.appendChild(b);w.appendChild(cv);box.appendChild(w)}return cv};
+  const lab=D.wks.map(weekLab),lab2=D.wks.map((w,i)=>weekLab(w)+(new Date(w).getUTCDate()<=7||i===0?'\n':''));
+  const pct=D.wk.map(x=>Math.round(x.area/D.A*100));
+  drawChart(mk('cvCapWeek'),{title:'Space capacity by week',labels:lab,series:[{name:'Within capacity',color:'#1e5aa8',v:pct.map(v=>Math.min(v,100))},{name:'Over capacity',color:'#ea6a2a',v:pct.map(v=>Math.max(0,v-100))}],stacked:true,unit:'%',ref:100,mark:D.cur,ymax:Math.max(130,...pct)+10,sub:'Planned footprint incl. '+ALLOW+' m allowance ÷ usable floor '+Math.round(D.A)+' m². Plantrooms with no plan dates are not counted. Week numbers shown.'});
+  const jobs=[...new Set([...units.values()].filter(u=>!planOf(u).dflt).map(capJob))].sort();
+  drawChart(mk('cvCapProj',460),{title:'Space capacity by project',labels:lab,series:jobs.map((j,i)=>({name:j.length>16?j.slice(0,15)+'…':j,color:capHue(i),v:D.wk.map(x=>Math.round(x.us.filter(u=>capJob(u)===j).reduce((a,u)=>a+capFoot(u),0)/D.A*100))})).slice(0,14),stacked:true,unit:'%',ref:100,mark:D.cur,sub:'Each colour is one project (job).'});
+  // output: workstreams ticked and plantrooms started/sent per week, last 12 weeks
+  const last=D.wks.slice(0,5).map(w=>w),ow=[];for(let i=-11;i<=0;i++)ow.push(wkStart(D.now)+i*WEEK);
+  const bucket=t=>{const k=Math.floor((wkStart(t)-ow[0])/WEEK);return k>=0&&k<ow.length?k:-1};
+  const ticks=ow.map(()=>0),st=ow.map(()=>0),sent=ow.map(()=>0);
+  units.forEach(u=>{const w=u.work||{};WORKSTREAMS.forEach(x=>{const r=w[x[0]];if(r&&r.at){const k=bucket(+new Date(r.at));if(k>=0)ticks[k]++}});
+    const d=D.SD.get(u.id)||{};if(d.started){const k=bucket(+d.started);if(k>=0)st[k]++}if(d.shipped){const k=bucket(+d.shipped);if(k>=0)sent[k]++}});
+  drawChart(mk('cvOut'),{title:'Output per week: workstreams completed',labels:ow.map(weekLab),series:[{name:'Workstreams ticked off',color:'#0d9488',v:ticks}],mark:ow.length-1,ylab:'workstreams',sub:'From phone / NFC / dashboard ticks (last 12 weeks).'});
+  drawChart(mk('cvFlow',380),{title:'Plantrooms started vs sent for delivery per week',labels:ow.map(weekLab),series:[{name:'Started',color:'#d97706',v:st},{name:'Sent for delivery',color:'#2563eb',v:sent}],mark:ow.length-1,ylab:'plantrooms',sub:'Last 12 weeks.'});
+  // progress by workstream
+  const act=[...units.values()].filter(u=>u.status!=='not_started');
+  drawChart(mk('cvStreams',380),{title:'Progress by workstream',labels:WORKSTREAMS.map(x=>x[1].split(' & ')[0].split(' ')[0]+(x[1].length>14?'…':'')),series:[{name:'Done (all plantrooms)',color:'#0d9488',v:WORKSTREAMS.map(x=>[...units.values()].filter(u=>workOf(u)[x[0]]).length)},{name:'Done, still in warehouse',color:'#d97706',v:WORKSTREAMS.map(x=>act.filter(u=>inWh(u)&&workOf(u)[x[0]]).length)}],ylab:'plantrooms',sub:WORKSTREAMS.map((x,i)=>(i+1)+' '+x[0]).join(' · ')});
+  // status mix
+  const keys=['not_started','started','built','shipped','on_site','complete'];
+  drawChart(mk('cvMix',340),{title:'Plantrooms by status',labels:keys.map(k=>STATUS[k].label),series:[{name:'',color:'#475569',v:keys.map(k=>[...units.values()].filter(u=>(LEGACY[u.status]||u.status)===k).length),cf:(v,i)=>'#'+STATUS[keys[i]].color.toString(16).padStart(6,'0')}],ylab:'plantrooms'});
+  // schedule health: days to planned finish for plantrooms in the warehouse
+  const wh=[...units.values()].filter(u=>inWh(u)).map(u=>({id:u.id,d:Math.round((planOf(u).p1-D.now)/DAY)})).sort((a,b)=>a.d-b.d);
+  drawChart(mk('cvLate',420),{title:'Schedule health: days to planned finish (in the warehouse)',labels:wh.map(x=>x.id),series:[{name:'Late (negative) / days left',color:'#16a34a',v:wh.map(x=>x.d),cf:v=>v<0?'#dc2626':v<7?'#f59e0b':'#16a34a'}],rot:true,ylab:'days',sub:'Red = past planned finish, amber = under a week left.'});
+  // build time: planned vs actual for plantrooms already sent
+  const done=[...units.values()].filter(u=>{const d=D.SD.get(u.id)||{};return d.started&&d.shipped&&!planOf(u).dflt}).map(u=>{const d=D.SD.get(u.id),p=planOf(u);return {id:u.id,plan:Math.round((p.p1-p.p0)/DAY),act:Math.max(0,Math.round((+d.shipped-+d.started)/DAY))}});
+  drawChart(mk('cvDwell',380),{title:'Time in the warehouse: planned vs actual (days)',labels:done.map(x=>x.id),series:[{name:'Planned',color:'#94a3b8',v:done.map(x=>x.plan)},{name:'Actual (started to sent)',color:'#2563eb',v:done.map(x=>x.act)}],rot:true,ylab:'days',sub:'Only plantrooms that have been started and sent.'});
+  return D;
+}
+function capWatch(D){
+  const items=[],now=D.now,nx=D.wk.filter(x=>x.w+WEEK>now&&x.w<now+8*WEEK);
+  nx.forEach(x=>{const p=Math.round(x.area/D.A*100),over=Math.round(x.area-D.A);
+    if(p>100)items.push(['r','Over capacity wk '+weekLab(x.w)+' (from '+fmtS(Math.max(x.w,now))+')',p+'% – about '+over+' m² too much: '+x.us.map(u=>u.id).join(', ')]);
+    else if(p>=85)items.push(['a','Nearly full wk '+weekLab(x.w)+' (from '+fmtS(Math.max(x.w,now))+')',p+'% of usable floor, '+x.us.length+' plantrooms']);});
+  [...units.values()].filter(u=>inWh(u)&&now>planOf(u).p1).forEach(u=>items.push(['r',u.id+' is past its planned finish',Math.round((now-planOf(u).p1)/DAY)+' days late and still holding floor space']));
+  [...units.values()].filter(u=>u.status==='not_started'&&!planOf(u).dflt&&planOf(u).p0<now+14*DAY).forEach(u=>items.push(['a',u.id+' due to start within 2 weeks',fmtS(planOf(u).p0)+' – needs '+Math.round(capFoot(u))+' m²']));
+  [...units.values()].filter(u=>inWh(u)&&planOf(u).p1>=now&&planOf(u).p1<now+14*DAY).forEach(u=>items.push(['g',u.id+' due to leave within 2 weeks',fmtS(planOf(u).p1-DAY)+' – frees '+Math.round(capFoot(u))+' m²']));
+  const nd=[...units.values()].filter(u=>planOf(u).dflt&&u.status!=='complete'&&u.status!=='on_site').length;if(nd)items.push(['a',nd+' plantroom'+(nd>1?'s have':' has')+' no plan dates','They are not counted in the capacity graphs. Drag a plan bar in the calendar to set dates.']);
+  const w=$('capWatch');w.textContent='';w.appendChild(el('h3','','Areas to be aware of in the next few weeks'));
+  if(!items.length)w.appendChild(el('div','muted','Nothing flagged: no weeks over capacity, nothing overdue.'));
+  items.forEach(i=>{const r=el('div','capw '+i[0]);r.appendChild(el('b','',i[1]));r.appendChild(el('span','',' – '+i[2]));w.appendChild(r)});
+}
+function drawSheet(cv,monthStr,mode){
+  const [yy,mm]=monthStr.split('-').map(Number),first=new Date(yy,mm-1,1),last=new Date(yy,mm,0),t=mode==='-1'?+last:+first+(+mode)*DAY;
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height,F=FLOOR,Y_=(YARD.x1>YARD.x0?YARD:yardDefault());
+  c.fillStyle='#fff';c.fillRect(0,0,W,H);c.strokeStyle='#94a3b8';c.strokeRect(1,1,W-2,H-2);
+  c.fillStyle='#0b1220';c.font='bold 64px Inter,Arial,sans-serif';c.textAlign='left';c.fillText(first.toLocaleDateString('en-GB',{month:'short',year:'numeric'}).toUpperCase(),40,86);
+  const A=capUsable(),ya=(Y_.x1-Y_.x0)*(Y_.z1-Y_.z0),L=layout(),at=[...units.values()].filter(u=>{const p=planOf(u);return !p.dflt&&p.p0<=t+DAY&&p.p1>t});
+  const occ=at.reduce((a,u)=>a+capFoot(u),0),rem=Math.max(0,A-occ);
+  // legend
+  c.font='20px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
+  c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',622,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',622,124);
+  c.fillStyle='#1d78c8';c.fillRect(1180,32,70,40);c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillText('Job / PR-id',1186,57);c.fillStyle='#334155';c.font='15px Inter,Arial,sans-serif';c.fillText('Plantroom planned in the warehouse on '+fmtS(t),1262,50);c.fillText('Footprint shown without the '+ALLOW+' m allowance',1262,72);
+  // plan area
+  const px=40,py=170,pw=W-80,ph=600,x0=Math.min(F.x0,Y_.x0),x1=Math.max(F.x1,Y_.x1),z0=Math.min(F.z0,Y_.z0),z1=F.z1,sc=Math.min(pw/(x1-x0),ph/(z1-z0)),ox=px+(pw-(x1-x0)*sc)/2,oy=py;
+  const X=x=>ox+(x-x0)*sc,Z=z=>oy+(z-z0)*sc;
+  c.fillStyle='#fef9c3';c.fillRect(X(Y_.x0),Z(Y_.z0),(Y_.x1-Y_.x0)*sc,(Y_.z1-Y_.z0)*sc);c.strokeStyle='#ca8a04';c.strokeRect(X(Y_.x0),Z(Y_.z0),(Y_.x1-Y_.x0)*sc,(Y_.z1-Y_.z0)*sc);
+  c.fillStyle='#713f12';c.font='18px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('External module storage / yard area',X((Y_.x0+Y_.x1)/2),Z((Y_.z0+Y_.z1)/2));c.font='15px Inter,Arial,sans-serif';c.fillText(Math.round(ya)+' m²',X((Y_.x0+Y_.x1)/2),Z((Y_.z0+Y_.z1)/2)+22);
+  c.fillStyle='#fbbf24';c.fillRect(X(F.x0),Z(F.z0),(F.x1-F.x0)*sc,(F.z1-F.z0)*sc);c.strokeStyle='#92400e';c.lineWidth=2;c.strokeRect(X(F.x0),Z(F.z0),(F.x1-F.x0)*sc,(F.z1-F.z0)*sc);c.lineWidth=1;
+  OBST.forEach(o=>{c.fillStyle='rgba(120,113,108,0.55)';c.fillRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc);c.strokeStyle='#44403c';c.strokeRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc)});
+  DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-4,(d[1]-d[0])*sc,8);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-4,Z(d[0]),8,(d[1]-d[0])*sc)}});
+  c.fillStyle='#1f2937';c.font='18px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('Internal module floor area  '+Math.round(rem)+' m² / '+Math.round(A)+' m² free',X((F.x0+F.x1)/2),Z(F.z1)-10);
+  at.forEach(u=>{const s=L.slots.get(u.id);if(!s||s.nofit)return;const rot=s.rot?1:0,r=fp(s.x,s.z,rot,u.len,u.wid);
+    c.fillStyle='#1d78c8';c.fillRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);c.strokeStyle='#0b3c6b';c.strokeRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);
+    c.fillStyle='#fff';c.font='bold 13px Inter,Arial,sans-serif';c.textAlign='center';const cx=X((r[0]+r[1])/2),cy=Z((r[2]+r[3])/2);c.fillText(u.id,cx,cy-2);c.font='12px Inter,Arial,sans-serif';c.fillText(capJob(u).slice(0,18),cx,cy+13)});
+  // tables
+  const ty=800,rowH=26;c.textAlign='left';
+  const table=(x,y,w,title,cols,rows,ws)=>{c.fillStyle='#0f172a';c.font='bold 16px Inter,Arial,sans-serif';c.fillText(title,x,y);let yy=y+10;c.font='bold 13px Inter,Arial,sans-serif';
+    let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+6,yy+18);cx+=ws[i]});yy+=rowH;c.font='13px Inter,Arial,sans-serif';
+    rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+8,yy+5,22,16)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+6,yy+18)}cx+=ws[i]});yy+=rowH})};
+  const mon=first.toLocaleDateString('en-GB',{month:'short',year:'2-digit'}),inM=capIn(+first,+last+DAY),groups=new Map();
+  inM.forEach(u=>{const p=planOf(u),k=capJob(u)+'|'+Math.round(u.len*u.wid);let g=groups.get(k);if(!g){g={job:capJob(u),a:Math.round(u.len*u.wid),n:0,p0:p.p0,p1:p.p1,col:unitCol(u.id)};groups.set(k,g)}g.n++;g.p0=Math.min(g.p0,p.p0);g.p1=Math.max(g.p1,p.p1)});
+  const rows=[...groups.values()].slice(0,10).map(g=>[{sw:g.col},g.job.slice(0,28),g.a+' m²',g.n,fmtS(g.p0),fmtS(g.p1-DAY)]);
+  table(40,ty,720,'Plantroom types – '+mon,['Key','Job title','Area_m2','Count','Start date','End date'],rows.length?rows:[['','No plantrooms planned','','','','']],[60,250,100,80,115,115]);
+  table(820,ty,740,'Capacity schedule – '+mon,['Area','Available floor area','Gross floor area','Space remaining'],[
+    ['External module storage','n/a (not planned)',Math.round(ya)+' m²','100%'],
+    ['Internal module floor',Math.round(rem)+' m²',Math.round(A)+' m²',Math.round(rem/A*100)+'%'],
+    ['Plantrooms on '+fmtS(t),at.length+' planned','',''+Math.round(occ)+' m² incl. allowance']],[240,170,160,170]);
+  c.fillStyle='#475569';c.font='12px Inter,Arial,sans-serif';c.fillText('Positions are the proposed layout; plantrooms already sent are not shown. Planned dates come from the programme. Areas are footprint + '+ALLOW+' m working allowance. Generated '+new Date().toLocaleString('en-GB')+'.',40,H-20);
+}
+function dlCanvas(cv,name){cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'.png';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)})}
+function renderCap(){
+  if(!$('capM').value){const d=new Date();$('capM').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+  const D=drawAllCharts();capWatch(D);drawSheet($('cvSheet'),$('capM').value,$('capD').value);
+}
+$('capM').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$('capD').value));
+$('capD').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$('capD').value));
+$('capSheet').addEventListener('click',()=>dlCanvas($('cvSheet'),'capacity-sheet-'+$('capM').value));
+$('capAll').addEventListener('click',()=>{const cvs=[...$('capCharts').querySelectorAll('canvas')];if(!cvs.length)return;const H=cvs.reduce((a,x)=>a+x.height,0),o=document.createElement('canvas');o.width=1600;o.height=H;const g=o.getContext('2d');let y=0;cvs.forEach(x=>{g.drawImage(x,0,y);y+=x.height});dlCanvas(o,'capacity-charts-'+new Date().toISOString().slice(0,10))});
+
 /* ---------- planned-date line along the bottom of the viewer: scrub forward to see who is in the warehouse and where ---------- */
 let viewT=null,tlTimer=null;
 const dayOf=t=>{const d=new Date(t);d.setHours(0,0,0,0);return d.getTime()};
