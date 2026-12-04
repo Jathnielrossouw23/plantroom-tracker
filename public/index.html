@@ -143,6 +143,17 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 .wkr .dt2{font-size:11px;color:var(--mute)}
 @media (max-width:820px){.wk{width:100%}}
 
+.trk{max-width:900px}
+.trk .st.w{flex:0 0 30px}
+.trk .st.w i{width:10px;height:10px;margin-left:-5px;top:2px}
+.trk .st.w::before{top:6px}
+.trk .st.w{padding-top:17px;font-size:10px}
+
+.trk .st::before{left:0!important;right:50%!important}
+.trk .st::after{content:'';position:absolute;top:6px;left:50%;right:0;height:3px;background:#e1e5ea}
+.trk .st:last-child::after{display:none}
+.trk .st.nx::after{background:#16a34a}
+
 </style>
 </head>
 <body>
@@ -1162,18 +1173,24 @@ function renderList(){
     it.appendChild(el('span','id',u.id));
     const nm=el('span','nm');nm.appendChild(document.createTextNode(u.name||''));if(u.job)nm.appendChild(el('span','loc',' · '+u.job));
     it.appendChild(nm);
-    const wk=workOf(u),wn=WORKSTREAMS.filter(x=>wk[x[0]]).length,ws=el('div','wk');ws.title=wn+' of 9 workstreams done';
-    WORKSTREAMS.forEach(x=>{const i=document.createElement('i');i.className=wk[x[0]]?'on':'';i.title=x[1]+(wk[x[0]]?' - done':'');ws.appendChild(i)});
-    ws.appendChild(el('span','',wn+'/9'));it.appendChild(ws);
-    const ORDER=['not_started','started','shipped','on_site','complete'],ci=Math.max(0,ORDER.indexOf(u.status==='built'?'started':(LEGACY[u.status]||u.status)));
-    const trk=el('div','trk');trk.setAttribute('aria-label',u.id+': '+STATUS[u.status].label);
-    ORDER.forEach((k,i)=>{const st=el('div','st'+(i<=ci?' done':'')+(i===ci?' cur':''));
-      const col='#'+STATUS[ORDER[ci]].color.toString(16).padStart(6,'0');
-      if(i===ci)st.style.setProperty('--c',col);
-      st.appendChild(document.createElement('i'));st.appendChild(document.createTextNode(STATUS[k].label));
-      const dt=i<=ci&&SD.get(u.id)&&SD.get(u.id)[k];
-      st.appendChild(el('div','dt',dt?dt.toLocaleString('en-GB',{day:'2-digit',month:'short'})+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):(i<=ci?'–':'')));
-      trk.appendChild(st)});
+    const wk=workOf(u),wn=WORKSTREAMS.filter(x=>wk[x[0]]).length;
+    const stt=LEGACY[u.status]||u.status,MAIN=['not_started','started','shipped','on_site','complete'];
+    const sIdx=MAIN.indexOf(stt==='built'?'started':stt);
+    const col='#'+STATUS[MAIN[Math.max(0,sIdx)]].color.toString(16).padStart(6,'0');
+    const trk=el('div','trk');trk.setAttribute('aria-label',u.id+': '+STATUS[u.status].label+', '+wn+' of 9 workstreams');
+    const steps=[{k:'not_started',m:1},{k:'started',m:1}].concat(WORKSTREAMS.map((x,i)=>({w:x,i}))).concat([{k:'shipped',m:1},{k:'on_site',m:1},{k:'complete',m:1}]);
+    steps.forEach(sp=>{
+      let done,cur=false,label,dtx='';
+      if(sp.m){const mi=MAIN.indexOf(sp.k);done=mi<=sIdx;cur=mi===sIdx;label=STATUS[sp.k].label;
+        const dt=done&&SD.get(u.id)&&SD.get(u.id)[sp.k];dtx=dt?dt.toLocaleString('en-GB',{day:'2-digit',month:'short'})+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):(done?'–':'')}
+      else{done=!!wk[sp.w[0]];label=String(sp.i+1)}
+      const st=el('div','st'+(sp.w?' w':'')+(done?' done':'')+(cur?' cur':''));
+      if(sp.w)st.title=sp.w[1]+(done?(wk[sp.w[0]].at?' - done '+fmtT(wk[sp.w[0]].at):' - done'):'');
+      if(cur)st.style.setProperty('--c',col);
+      st.appendChild(document.createElement('i'));st.appendChild(document.createTextNode(label));
+      if(!sp.w)st.appendChild(el('div','dt',dtx));
+      st._d=done;trk.appendChild(st)});
+    [...trk.children].forEach((c,i,arr)=>{if(arr[i+1]&&arr[i+1]._d)c.classList.add('nx')});
     it.appendChild(trk);
     it.addEventListener('click',()=>select(u.id,true));l.appendChild(it);
   });
