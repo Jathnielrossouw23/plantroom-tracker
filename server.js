@@ -77,7 +77,7 @@ app.post('/api/scan/:id',guard,async(req,res)=>{
     const id=String(req.params.id||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
     const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
-    const u=r.rows[0].data,from=LEGACY[u.status]||u.status||'not_started',nx=NEXT[from];
+    const u=r.rows[0].data,from=LEGACY[u.status]||(LABEL[u.status]?u.status:'not_started'),nx=NEXT[from];
     const body=req.body||{};
     if(!nx)return res.json({ok:true,done:true,id,name:u.name||'',to:from,label:LABEL[from],msg:id+' is already in place'});
     if(u.updatedAt&&Date.now()-new Date(u.updatedAt).getTime()<8000&&u.updatedBy==='phone scan')

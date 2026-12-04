@@ -312,6 +312,9 @@ const SITES=[
  {k:'gilford',tab:'Gilford',title:'Gilford – 17 Loughbrickland Road',pfx:'GIL-',addr:'Loughbrickland Road, Gilford',pc:'BT63 6BJ',lat:54.3613504,lon:-6.3495284,floor:{x0:-11.8,x1:11.8,z0:-27.2,z1:27.2}},
  {k:'coes',tab:'Dundalk',title:'Dundalk (M&A) – Coes Road Business Park',pfx:'DUN-',addr:'Coes Road Business Park, Dundalk',pc:'A91 CFY5',lat:53.9995352,lon:-6.3765437,floor:{x0:-58.5,x1:58.5,z0:-47.9,z1:47.9}},
 ];
+/* Single-site mode: only the sites listed here are shown. Add keys back (e.g. 'banbridge','scarva1','scarva2','gilford','coes') to bring the other tabs back. */
+const ENABLED_SITES=['mallusk'];
+for(let i=SITES.length-1;i>=0;i--)if(!ENABLED_SITES.includes(SITES[i].k))SITES.splice(i,1);
 let SITE='mallusk',siteReady=false,allUnits=new Map();
 const siteOf=u=>(u&&u.site)||'mallusk';
 const SITE_DEF=()=>SITES.find(x=>x.k===SITE)||SITES[0];
@@ -1311,7 +1314,7 @@ async function reconcile(){
 
 /* ---------- sites (tabs) ---------- */
 function renderSiteTabs(){
-  const n=$('siteTabs');if(!n)return;n.textContent='';
+  const n=$('siteTabs');if(!n)return;n.textContent='';n.style.display=SITES.length>1?'':'none';
   SITES.forEach(x=>{
     const c=[...allUnits.values()].filter(u=>siteOf(u)===x.k&&u.status!=='complete').length;
     const b=el('button',x.k===SITE?'on':'',x.tab+(c?' · '+c:''));b.setAttribute('role','tab');b.setAttribute('aria-selected',x.k===SITE);
