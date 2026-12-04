@@ -1311,7 +1311,7 @@ function ensureRoute(u){
   const dd=destOf(u);
   queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon),150).then(r=>{
     if(r&&r.coords){rec.state='ok';rec.km=r.distance/1000;rec.min=r.duration/60*HGV_FACTOR;rec.coords=r.coords}else rec.state='none';
-    if(tab==='map')drawMap();
+    if(tab==='map')drawMap();else renderList();
   });
   return rec;
 }
@@ -1495,7 +1495,8 @@ function renderList(){
     steps.forEach(sp=>{
       let done,cur=false,label,dtx='';
       if(sp.m){const mi=MAIN.indexOf(sp.k);done=mi<=sIdx;cur=mi===sIdx;label=STATUS[sp.k].label;
-        const dt=done&&SD.get(u.id)&&SD.get(u.id)[sp.k];dtx=dt?dt.toLocaleString('en-GB',{day:'2-digit',month:'short'})+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):(done?'–':'')}
+        if(sp.k==='on_site'&&stt==='shipped'&&u.dest){const eta=dueText(u,ensureRoute(u));if(eta)dtx='ETA '+eta}
+        const dt=done&&SD.get(u.id)&&SD.get(u.id)[sp.k];if(!dtx)dtx=dt?dt.toLocaleString('en-GB',{day:'2-digit',month:'short'})+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):(done?'–':'')}
       else{done=!!wk[sp.w[0]];label=String(sp.i+1)}
       const st=el('div','st'+(sp.w?' w':'')+(done?' done':'')+(cur?' cur':''));
       if(sp.w)st.title=sp.w[1]+(done?(wk[sp.w[0]].at?' - done '+fmtT(wk[sp.w[0]].at):' - done'):'');
@@ -1533,7 +1534,7 @@ function renderDetail(){
   const b=$('dBadge');b.textContent=STATUS[u.status].label;b.className='badge b-'+u.status;
   $('dName').textContent=[dispName(u),u.job,u.len+' × '+u.wid+' m'].filter(Boolean).join(' · ');
   const t=u.updatedAt?new Date(u.updatedAt):null;
-  $('dLoc').textContent=locText(u)+(t&&!isNaN(t)?' · updated '+t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+(u.updatedBy?' by '+u.updatedBy:''):'');
+  $('dLoc').textContent=locText(u)+(t&&!isNaN(t)?' · updated '+t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+(u.updatedBy?' by '+u.updatedBy:''):'')+(u.status==='shipped'&&u.dest&&dueText(u,ensureRoute(u))?' · due about '+dueText(u,ensureRoute(u)):'');
   if(!pendingStatus||pendingStatus.id!==u.id)pendingStatus={id:u.id,status:u.status};
   paintSeg();
   $('dLen').value=u.len;$('dWid').value=u.wid;
