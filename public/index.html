@@ -246,6 +246,11 @@ header{position:relative}
 #setMenu button:hover{background:#eef0f3}#setMenu button[aria-pressed=true]:hover{background:#2a3444}
 #setMenu.hide{display:none}
 
+.qrtop{display:flex;gap:14px;align-items:flex-start;margin:6px 0 12px}
+.qrbox{flex:none;border:1px solid #5b6472;padding:6px;background:#fff}
+.qrtop #qr svg{width:132px;height:132px;display:block}
+.qrinfo{min-width:0;flex:1}.qrinfo #dName{font-weight:600;margin-top:4px}
+
 </style>
 </head>
 <body>
@@ -329,16 +334,16 @@ header{position:relative}
 
     <section id="detail" class="hide">
       <h2>Selected</h2>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <strong id="dId" style="font-size:16px"></strong><span id="dBadge" class="badge"></span>
+      <div class="qrtop">
+        <div class="qrbox"><div id="qr" aria-label="QR label"></div><svg id="bar" class="hide"></svg></div>
+        <div class="qrinfo">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong id="dId" style="font-size:18px"></strong><span id="dBadge" class="badge"></span></div>
+          <div id="dName"></div>
+          <div id="dLoc" class="muted"></div>
+          <div class="muted" style="font-size:12px;margin-top:6px">Scan the QR code or tap the NFC tag to tick off workstreams.<span id="dCode" style="display:none"></span></div>
+        </div>
       </div>
-      <div id="dName" class="muted"></div>
-      <div id="dLoc" class="muted"></div>
       <div id="dWork"></div>
-      <div class="qrrow">
-        <div><div id="qr" aria-label="QR label"></div><svg id="bar" class="hide"></svg></div>
-        <div class="muted" style="font-size:12px">Scan the QR code (or NFC tag) with a phone to tick off workstreams.<span id="dCode" style="display:none"></span></div>
-      </div>
 <input type="hidden" id="appUrl">
             <div class="muted" id="dHistT" style="margin-top:12px;font-weight:600">Scan history</div>
       <div id="dHist"></div>
