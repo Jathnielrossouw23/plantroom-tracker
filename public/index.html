@@ -532,8 +532,9 @@ function layout(){
   });
   layoutCache={key,slots,nofit};return layoutCache;
 }
-function truckSlot(i){if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());const W=YARD.x1-YARD.x0,cols=Math.max(1,Math.floor(W/12)),rows=Math.max(1,Math.floor((YARD.z1-YARD.z0)/8)),n=cols*rows,k=i%n,over=Math.floor(i/n);
-  return {x:YARD.x0+((k%cols)+0.5)*W/cols,z:YARD.z1-4-8*Math.floor(k/cols)-over*0.6,rot:0}}
+function truckSlot(i){if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());
+  const TL=19,TW=6,W=YARD.x1-YARD.x0,cols=Math.max(1,Math.floor(W/TL)),row=Math.floor(i/cols),k=i%cols; // a truck is ~17 m x 3.2 m: one per cell, never shared
+  return {x:YARD.x0+(W-cols*TL)/2+(k+0.5)*TL,z:YARD.z1-TW/2-TW*row,rot:0}}
 
 /* ---------- where the scan happened (phone/tablet GPS, when the page is allowed to read it) ---------- */
 function getGps(){return new Promise(res=>{
