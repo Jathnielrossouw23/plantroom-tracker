@@ -556,7 +556,7 @@ function useCfg(v){
   syncDoors();
   layoutCache={key:'',slots:new Map(),nofit:[]};
 }
-function syncDoors(){KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']))}
+function syncDoors(){KEEP_CLEAR.length=0}   // no fixed no-go apron any more: the space in front of a door is used, and exit routes keep earlier finishers unblocked
 let layoutCache={key:'',slots:new Map(),nofit:[]};
 /* Overhead cranes (site knowledge): two cranes, each covering half the warehouse length. A plantroom is lifted by the crane
    of the half it sits in and is loaded onto a truck at a door in that same half. The cranes lift straight toward the door wall,
@@ -1928,7 +1928,7 @@ function setSite(k){
   Object.assign(FLOOR,d.floor);Object.assign(YARD,yardDefault());
   OBST.length=0;(d.obst||[]).forEach(o=>OBST.push(o));
   DOORS.length=0;(d.doors||[]).forEach(o=>DOORS.push(o));
-  KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
+  syncDoors();
   if(savedFloor[d.k])useCfg(savedFloor[d.k]);
   layoutCache={key:'',slots:new Map(),nofit:[]};
   units=new Map([...allUnits].filter(([i,u])=>siteOf(u)===SITE));
