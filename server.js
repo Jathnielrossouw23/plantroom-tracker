@@ -174,6 +174,42 @@ async function cached(key,fn){
   if(v)await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
   return v;
 }
+
+// ---- materials: stock items (col 'stock') + usage log (col 'matlog'); NFC tag per item opens /m/:id
+app.get('/m/:id',(req,res)=>res.sendFile(path.join(__dirname,'public','mat.html')));
+const SEED=[];
+[['15',50],['22',100],['28',100],['35',50],['42',50],['54',50],['76',30],['108',30]].forEach(a=>SEED.push({name:'Copper pipe '+a[0]+'mm',group:'Pipe',unit:'m',total:a[1]*3,low:a[1]*0.5}));
+['DN50','DN80','DN100','DN150'].forEach(d=>SEED.push({name:'Steel pipe '+d,group:'Pipe',unit:'m',total:120,low:30}));
+['25mm','32mm','50mm'].forEach(t=>SEED.push({name:'Pipe insulation '+t,group:'Insulation',unit:'m',total:200,low:50}));
+SEED.push({name:'Aluminium flashing',group:'Cladding',unit:'m',total:300,low:60},{name:'Cladding sheet',group:'Cladding',unit:'m',total:300,low:60},
+ {name:'Pipe brackets (clips)',group:'Fixings',unit:'no',total:500,low:100},{name:'Unistrut',group:'Fixings',unit:'m',total:200,low:40},
+ {name:'Light fittings',group:'Electrical',unit:'no',total:60,low:10},{name:'Cable tray',group:'Electrical',unit:'m',total:150,low:30},{name:'Cable (SWA)',group:'Electrical',unit:'m',total:500,low:100});
+async function stockRows(){const r=await pool.query("select id,data from docs where col='stock'");return r.rows.map(x=>Object.assign({id:x.id},x.data))}
+async function usedOf(id){const r=await pool.query("select data from docs where col='matlog' and data->>'item'=$1",[id]);return r.rows.reduce((s,x)=>s+(Number(x.data.qty)||0),0)}
+app.post('/api/mat-seed',guard,async(req,res)=>{
+  const have=await stockRows();if(have.length)return res.json({ok:true,seeded:0});
+  for(const it of SEED){const id='s'+Math.random().toString(36).slice(2,9);await pool.query('insert into docs(col,id,data) values($1,$2,$3)',['stock',id,it])}
+  ping('stock');res.json({ok:true,seeded:SEED.length});
+});
+app.get('/api/mat/:id',guard,async(req,res)=>{
+  const r=await pool.query("select data from docs where col='stock' and id=$1",[req.params.id]);
+  if(!r.rows.length)return res.status(404).json({ok:false,msg:'Unknown stock tag'});
+  const it=r.rows[0].data,used=await usedOf(req.params.id);
+  const l=await pool.query("select data from docs where col='matlog' and data->>'item'=$1 order by data->>'t' desc limit 5",[req.params.id]);
+  res.json({ok:true,id:req.params.id,name:it.name,group:it.group,unit:it.unit,total:it.total,low:it.low||0,used,remaining:Math.round((it.total-used)*100)/100,recent:l.rows.map(x=>x.data)});
+});
+app.post('/api/mat/:id',guard,async(req,res)=>{
+  const q=Number(req.body.qty),mode=req.body.mode==='add'?'add':'use';
+  if(!(q>0)||q>100000)return res.status(400).json({ok:false,msg:'Enter a quantity'});
+  const r=await pool.query("select data from docs where col='stock' and id=$1",[req.params.id]);
+  if(!r.rows.length)return res.status(404).json({ok:false,msg:'Unknown stock tag'});
+  const it=r.rows[0].data,used=await usedOf(req.params.id);
+  if(mode==='use'&&q>it.total-used+1e-9&&!req.body.force)return res.json({ok:false,over:true,remaining:Math.round((it.total-used)*100)/100,msg:'More than the '+Math.round((it.total-used)*100)/100+' '+it.unit+' left'});
+  const id='l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  await pool.query('insert into docs(col,id,data) values($1,$2,$3)',['matlog',id,{item:req.params.id,qty:mode==='use'?q:-q,plantroom:String(req.body.plantroom||'').slice(0,60),mode,t:new Date().toISOString()}]);
+  ping('matlog');
+  const u2=await usedOf(req.params.id);res.json({ok:true,remaining:Math.round((it.total-u2)*100)/100,unit:it.unit,name:it.name,low:it.low||0});
+});
 app.get('/api/geocode',guard,async(req,res)=>{
   const q=String(req.query.q||'').trim().slice(0,200);if(!q)return res.json(null);
   try{
