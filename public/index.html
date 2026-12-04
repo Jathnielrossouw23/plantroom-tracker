@@ -147,7 +147,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 </head>
 <body>
 <header>
-  <div><h1 id="siteTitle">Plantroom Tracker</h1><div class="sub">Not started → Started → Built (in warehouse) → Shipped (truck) → On site → In place</div></div>
+  <div><h1 id="siteTitle">Plantroom Tracker</h1><div class="sub">Received → Started → 9 workstreams (ends Built) → Sent for delivery → On site → In place</div></div>
   <button class="btn sm" id="tLog" style="margin-left:auto">Movement log</button><span id="sync" class="sync" style="margin-left:10px">Starting…</span>
 </header>
 <nav id="siteTabs" aria-label="Sites"></nav>
@@ -169,9 +169,9 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       </span>
     </div>
     <div class="legend" id="legend3d">
-      <span><i class="dot" style="background:var(--ns)"></i>Not started (plan)</span>
+      <span><i class="dot" style="background:var(--ns)"></i>Received (plan)</span>
       <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
-      <span><i class="dot" style="background:#2563eb"></i>Shipped (truck)</span>
+      <span><i class="dot" style="background:#2563eb"></i>Sent for delivery (truck)</span>
       <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
       <span class="muted">On site / in place: site map only</span>
     </div>
@@ -182,7 +182,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <svg id="svg"></svg>
       <div class="mapctl"><button id="mZin" title="Zoom in">+</button><button id="mZout" title="Zoom out">−</button><button id="mFit" title="Fit" style="font-size:12px">Fit</button></div>
       <div class="legend" id="legendMap">
-        <span><i class="dot" style="background:#2563eb"></i>Shipped to</span>
+        <span><i class="dot" style="background:#2563eb"></i>Sent to</span>
         <span><i class="dot" style="background:var(--dl)"></i>Completed at</span>
       </div>
       <div id="whBox" style="position:absolute;left:10px;top:56px;max-width:340px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.12)"></div>
@@ -202,7 +202,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         <option value="complete">In place (complete)</option>
       </select>
       <div id="scanSiteWrap" style="display:none"></div>
-      <div class="muted" style="margin-bottom:6px">Scanning a plantroom's QR code moves it to its next stage automatically. To look one up by reference:</div>
+      <div class="muted" style="margin-bottom:6px">Scanning a plantroom's QR code or NFC tag opens its workstream checklist on the phone. To look one up by reference:</div>
       <div class="row">
         <input type="text" id="scanId" placeholder="PR-001" autocapitalize="characters" autocomplete="off">
         <button class="btn primary" id="scanGo" style="flex:none">Go</button>
@@ -231,10 +231,10 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <div id="dHist"></div>
       <details id="dEdit" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Edit manually</summary>
       <div class="seg4">
-        <button class="btn" data-set="not_started">Not started</button>
+        <button class="btn" data-set="not_started">Received</button>
         <button class="btn" data-set="started">Started</button>
         <button class="btn" data-set="built">Built</button>
-        <button class="btn" data-set="shipped">Shipped</button>
+        <button class="btn" data-set="shipped">Sent for delivery</button>
         <button class="btn" data-set="on_site">On site</button>
         <button class="btn" data-set="complete">In place</button>
       </div>
@@ -324,10 +324,10 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const STATUS={
-  not_started:{label:'Not started',color:0x9aa3ad,opacity:0.45},
+  not_started:{label:'Received',color:0x9aa3ad,opacity:0.45},
   started:{label:'Started',color:0xf59e0b,opacity:1},
   built:{label:'Built',color:0x0d9488,opacity:1},
-  shipped:{label:'Shipped',color:0x2563eb,opacity:1},
+  shipped:{label:'Sent for delivery',color:0x2563eb,opacity:1},
   on_site:{label:'On site',color:0x7c3aed,opacity:1},
   complete:{label:'In place',color:0x16a34a,opacity:1}
 };
@@ -918,7 +918,7 @@ function exportPlanPdf(){
   const bx=M,by=PH-14;doc.setDrawColor(0);doc.setLineWidth(0.6);doc.line(bx,by,bx+10*sc,by);doc.setFontSize(8);doc.text('10 m',bx+5*sc,by-1.5,{align:'center'});
   doc.setFontSize(9);doc.setTextColor(0);
   doc.text('Dashed green = build area · grey = racks/walkways · solid orange = started/built (location locked) · dashed white = planned (can move) · brown = doors',M+10*sc+12,by);
-  doc.text('Not started '+cnt.not_started+'   Started '+cnt.started+'   Built '+cnt.built+'   Shipped '+cnt.shipped+'   On site '+cnt.on_site+'   In place '+cnt.complete,M+10*sc+12,by+6);
+  doc.text('Received '+cnt.not_started+'   Started '+cnt.started+'   Built '+cnt.built+'   Sent '+cnt.shipped+'   On site '+cnt.on_site+'   In place '+cnt.complete,M+10*sc+12,by+6);
   const blob=doc.output('blob');
   claude.use('downloads').then(dl=>{
     if(!dl){doc.save('7-enterprise-way-plan.pdf');return}
@@ -1138,7 +1138,7 @@ function renderChips(){
   const c=$('chips');c.textContent='';
   const counts={all:units.size,not_started:0,started:0,built:0,shipped:0,on_site:0,complete:0};
   units.forEach(u=>{counts[u.status]++});
-  [['all','All'],['not_started','Not started'],['started','Started'],['built','Built'],['shipped','Shipped'],['on_site','On site'],['complete','In place']].forEach(([k,l])=>{
+  [['all','All'],['not_started','Received'],['started','Started'],['built','Built'],['shipped','Sent for delivery'],['on_site','On site'],['complete','In place']].forEach(([k,l])=>{
     const b=el('button','chip',l+' '+counts[k]);b.setAttribute('aria-pressed',filter===k);
     b.addEventListener('click',()=>{filter=k;renderChips();renderList()});c.appendChild(b)});
 }
@@ -1165,7 +1165,7 @@ function renderList(){
     const wk=workOf(u),wn=WORKSTREAMS.filter(x=>wk[x[0]]).length,ws=el('div','wk');ws.title=wn+' of 9 workstreams done';
     WORKSTREAMS.forEach(x=>{const i=document.createElement('i');i.className=wk[x[0]]?'on':'';i.title=x[1]+(wk[x[0]]?' - done':'');ws.appendChild(i)});
     ws.appendChild(el('span','',wn+'/9'));it.appendChild(ws);
-    const ORDER=['not_started','started','built','shipped','on_site','complete'],ci=Math.max(0,ORDER.indexOf(u.status));
+    const ORDER=['not_started','started','shipped','on_site','complete'],ci=Math.max(0,ORDER.indexOf(u.status==='built'?'started':(LEGACY[u.status]||u.status)));
     const trk=el('div','trk');trk.setAttribute('aria-label',u.id+': '+STATUS[u.status].label);
     ORDER.forEach((k,i)=>{const st=el('div','st'+(i<=ci?' done':'')+(i===ci?' cur':''));
       const col='#'+STATUS[ORDER[ci]].color.toString(16).padStart(6,'0');

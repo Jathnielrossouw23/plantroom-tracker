@@ -59,7 +59,7 @@ app.delete('/api/col/:col/:id',guard,async(req,res)=>{
 
 // phone scan: advance one plantroom to its next stage on the server, so no dashboard has to be open
 const NEXT={not_started:'started',started:'built',built:'shipped',shipped:'on_site',on_site:'complete'};
-const LABEL={not_started:'Not started',started:'Started',built:'Built',shipped:'Shipped',on_site:'On site',complete:'In place'};
+const LABEL={not_started:'Received',started:'Started',built:'Built',shipped:'Sent for delivery',on_site:'On site',complete:'In place'};
 const LEGACY={in_warehouse:'started',delivered:'complete'};
 const placeCandidates=name=>{
   const n=String(name||'').replace(/\bplant\s*rooms?\b/ig,'').replace(/[-–_,]+/g,' ').replace(/\s+/g,' ').trim();

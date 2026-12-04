@@ -28,15 +28,15 @@ a{color:#fff;opacity:.85;display:inline-block;margin-top:28px;font-size:15px}
 (function(){
 var c=document.getElementById('c');
 var id=decodeURIComponent((location.pathname.split('/').pop()||'')),k=new URLSearchParams(location.search).get('k')||'';
-var ORDER=['not_started','started','built','shipped','on_site','complete'];
-var LAB={not_started:'Not started',started:'Started',built:'Built',shipped:'Shipped',on_site:'On site',complete:'In place'};
+var ORDER=['not_started','started','shipped','on_site','complete'];
+var LAB={not_started:'Received',started:'Started',built:'Built',shipped:'Sent for delivery',on_site:'On site',complete:'In place'};
 var COL={not_started:'#475569',started:'#d97706',built:'#0d9488',shipped:'#2563eb',on_site:'#7c3aed',complete:'#16a34a'};
 function mk(cls,txt){var d=document.createElement('div');d.className=cls;d.textContent=txt;return d}
 function show(bg,icon,idText,name,state,status,site,stage){
   document.body.style.background=bg;c.innerHTML='';
   c.appendChild(mk('tick',icon));c.appendChild(mk('id',idText));if(name)c.appendChild(mk('name',name));
   if(state)c.appendChild(mk('state',state));c.appendChild(mk('status',status));if(site)c.appendChild(mk('site',site));
-  if(stage){var n=ORDER.indexOf(stage),s=document.createElement('div');s.className='steps';ORDER.forEach(function(_,i){var e=document.createElement('i');if(i<=n)e.className='on';s.appendChild(e)});c.appendChild(s);
+  if(stage){var n=ORDER.indexOf(stage==='built'?'started':stage),s=document.createElement('div');s.className='steps';ORDER.forEach(function(_,i){var e=document.createElement('i');if(i<=n)e.className='on';s.appendChild(e)});c.appendChild(s);
     var l=document.createElement('div');l.className='lbls';ORDER.forEach(function(o){var e=document.createElement('span');e.textContent=LAB[o];l.appendChild(e)});c.appendChild(l)}
   var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
 function post(body){return fetch('/api/scan/'+encodeURIComponent(id),{method:'POST',headers:{'content-type':'application/json','x-key':k},body:JSON.stringify(body||{})}).then(function(r){return r.json().then(function(j){j._s=r.status;return j})})}
@@ -65,6 +65,7 @@ function checklist(u){
     b.onclick=function(){b.disabled=true;api('/api/work/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({key:it.key,done:!w})}).then(function(j){if(!j.ok){b.disabled=false;alert(j.msg||'Not saved');return}u.work=j.work;u.status=j.status;u.label=j.label;checklist(u)}).catch(function(){b.disabled=false;alert('No connection')})};
     box.appendChild(b)});
   c.appendChild(box);
+  if(u.status==='not_started'){var sb=document.createElement('button');sb.className='go';sb.textContent='Start work on this plantroom';sb.onclick=function(){sb.disabled=true;post({}).then(function(j){if(j.ok){u.status='started';u.label='Started';checklist(u)}else sb.disabled=false}).catch(function(){sb.disabled=false})};c.insertBefore(sb,box)}
   if(u.status==='built'){var g=document.createElement('button');g.className='go';g.textContent='Send for delivery';g.onclick=function(){g.disabled=true;post({}).then(finish).catch(function(){g.disabled=false})};c.appendChild(g)}
   var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
 function advance(){
