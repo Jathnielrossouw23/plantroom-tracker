@@ -299,7 +299,7 @@ body:not(.admin) .calplan .h{display:none}
       <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
     </div>
     <div id="editBar" class="hide"><div id="editInfo"></div><div class="erow">
-      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
+      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDoor" class="btn">+ Door</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
       <button id="eCancel" class="btn">Cancel</button><button id="eSave" class="btn pri">Save area</button></div>
       <div class="muted" id="eHelp">Drag the green dots to match the real usable floor and the blue dots to set where trucks park outside. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.</div></div>
     <div id="banner" class="banner hide"></div>
@@ -552,9 +552,11 @@ const savedFloor={};
 function useCfg(v){
   Object.assign(FLOOR,v.floor);OBST.length=0;(v.obst||[]).forEach(o=>OBST.push(o));
   Object.assign(YARD,v.yard||yardDefault());
-  KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']));
+  if(v.doors){DOORS.length=0;v.doors.forEach(o=>DOORS.push(o.slice()))}
+  syncDoors();
   layoutCache={key:'',slots:new Map(),nofit:[]};
 }
+function syncDoors(){KEEP_CLEAR.length=0;DOORS.forEach(o=>KEEP_CLEAR.push([o[0]-0.5,o[1]+0.5,FLOOR.z0-0.1,FLOOR.z0+4.5,'Door apron']))}
 let layoutCache={key:'',slots:new Map(),nofit:[]};
 /* Overhead cranes (site knowledge): two cranes, each covering half the warehouse length. A plantroom is lifted by the crane
    of the half it sits in and is loaded onto a truck at a door in that same half. The cranes lift straight toward the door wall,
@@ -1167,27 +1169,28 @@ window.addEventListener('keydown',e=>{
 function banner(t){const b=$('banner');b.textContent=t||'';b.classList.toggle('hide',!t)}
 
 /* ---------- warehouse edit mode: set the real usable floor and no-go zones ---------- */
-const edit={on:false,adding:false,sel:-1,drag:null,backup:null,draw:null};
+const edit={on:false,adding:false,sel:-1,dsel:-1,drag:null,backup:null,draw:null};
 const handleGroup=new THREE.Group();handleGroup.visible=false;scene.add(handleGroup);
 const snap1=v=>Math.round(v*10)/10;
 const gPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 function groundPt(e){const r=canvas.getBoundingClientRect();const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);const rc=new THREE.Raycaster();rc.setFromCamera(m,camera);const p=new THREE.Vector3();return rc.ray.intersectPlane(gPlane,p)?p:null}
 function editInfo(){const W=FLOOR.x1-FLOOR.x0,D=FLOOR.z1-FLOOR.z0,uw=W-2*WALL_MARGIN,ud=D-2*WALL_MARGIN,nog=OBST.reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0);
   $('editInfo').textContent='Floor '+W.toFixed(1)+' × '+D.toFixed(1)+' m · usable '+Math.max(0,uw*ud-nog).toFixed(0)+' m² after the '+WALL_MARGIN+' m wall margin and '+OBST.length+' no-go zone'+(OBST.length===1?'':'s');
-  $('eDel').disabled=edit.sel<0}
+  $('eDel').disabled=edit.sel<0&&edit.dsel<0}
 function rebuildHandles(){
   while(handleGroup.children.length){const c=handleGroup.children[0];handleGroup.remove(c);c.geometry.dispose()}
-  const add=(x,z,keys,kind,col,r)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r||0.55,16,12),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95}));m.position.set(x,0.4,z);m.renderOrder=20;m.userData={keys,kind};handleGroup.add(m)};
+  const add=(x,z,keys,kind,col,r)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r||0.55,16,12),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95}));m.position.set(x,0.4,z);m.renderOrder=20;m.userData={keys,kind};handleGroup.add(m);return m};
   const F=FLOOR,mx=(F.x0+F.x1)/2,mz=(F.z0+F.z1)/2;
   [[F.x0,F.z0,['x0','z0']],[F.x1,F.z0,['x1','z0']],[F.x1,F.z1,['x1','z1']],[F.x0,F.z1,['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'floor',0x16a34a,1.0));
   [[mx,F.z0,['z0']],[mx,F.z1,['z1']],[F.x0,mz,['x0']],[F.x1,mz,['x1']]].forEach(c=>add(c[0],c[1],c[2],'floor',0x4ade80,0.8));
   const Y=YARD;if(Y.x1>Y.x0){const ym=(Y.x0+Y.x1)/2,yz=(Y.z0+Y.z1)/2;
     [[Y.x0,Y.z0,['x0','z0']],[Y.x1,Y.z0,['x1','z0']],[Y.x1,Y.z1,['x1','z1']],[Y.x0,Y.z1,['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'yard',0x2563eb,1.0));
     [[ym,Y.z0,['z0']],[ym,Y.z1,['z1']],[Y.x0,yz,['x0']],[Y.x1,yz,['x1']]].forEach(c=>add(c[0],c[1],c[2],'yard',0x60a5fa,0.8))}
+  DOORS.forEach((d,i)=>{const z=FLOOR.z0-0.3,col=i===edit.dsel?0xdc2626:0xf97316;add(d[0],z,['x0'],'door',col,0.7).userData.idx=i;add(d[1],z,['x1'],'door',col,0.7).userData.idx=i;add((d[0]+d[1])/2,z,['move'],'door',0xfb923c,0.8).userData.idx=i});
   const o=OBST[edit.sel];
   if(o){[[o[0],o[2],['x0','z0']],[o[1],o[2],['x1','z0']],[o[1],o[3],['x1','z1']],[o[0],o[3],['x0','z1']]].forEach(c=>add(c[0],c[1],c[2],'zone',0xdc2626,0.8));add((o[0]+o[1])/2,(o[2]+o[3])/2,['move'],'zone',0xf97316,0.9)}
 }
-function editRedraw(){layoutCache={key:'',slots:new Map(),nofit:[]};buildZones();rebuildHandles();editInfo()}
+function editRedraw(){syncDoors();layoutCache={key:'',slots:new Map(),nofit:[]};buildZones();rebuildHandles();editInfo()}
 function applyKeys(t,keys,p,isZone){
   const I={x0:0,x1:1,z0:2,z1:3};const get=k=>isZone?t[I[k]]:t[k],set=(k,v)=>{if(isZone)t[I[k]]=v;else t[k]=v};
   keys.forEach(k=>{const v=snap1(k[0]==='x'?p.x:p.z);set(k,v)});
@@ -1201,9 +1204,9 @@ canvas.addEventListener('pointerdown',e=>{
   if(edit.adding){controls.enabled=false;edit.draw={x:snap1(p.x),z:snap1(p.z)};OBST.push([edit.draw.x,edit.draw.x+0.1,edit.draw.z,edit.draw.z+0.1,'No-go zone']);edit.sel=OBST.length-1;e.stopImmediatePropagation();editRedraw();return}
   const r=canvas.getBoundingClientRect(),m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(m,camera);
   const h=rc.intersectObjects(handleGroup.children,false)[0];
-  if(h){controls.enabled=false;edit.drag={h:h.object,start:p.clone(),orig:edit.sel>=0?OBST[edit.sel].slice():null};e.stopImmediatePropagation();return}
+  if(h){controls.enabled=false;const ud=h.object.userData;if(ud.kind==='door'){edit.dsel=ud.idx;edit.sel=-1}edit.drag={h:h.object,start:p.clone(),orig:ud.kind==='door'?DOORS[ud.idx].slice():(edit.sel>=0?OBST[edit.sel].slice():null)};e.stopImmediatePropagation();return}
   const i=OBST.findIndex(o=>p.x>=o[0]&&p.x<=o[1]&&p.z>=o[2]&&p.z<=o[3]);
-  if(i!==edit.sel){edit.sel=i;rebuildHandles();editInfo()}
+  if(i!==edit.sel||edit.dsel>=0){edit.sel=i;edit.dsel=-1;rebuildHandles();editInfo()}
 },true);
 window.addEventListener('pointermove',e=>{
   if(!edit.on||(!edit.drag&&!edit.draw))return;
@@ -1212,6 +1215,7 @@ window.addEventListener('pointermove',e=>{
   const {h,start,orig}=edit.drag,k=h.userData.keys;
   if(h.userData.kind==='floor'){applyKeys(FLOOR,k,p,false)}
   else if(h.userData.kind==='yard'){applyKeys(YARD,k,p,false)}
+  else if(h.userData.kind==='door'){const d=DOORS[h.userData.idx];if(k[0]==='move'){const dx=snap1(p.x-start.x);d[0]=orig[0]+dx;d[1]=orig[1]+dx}else{d[k[0]==='x0'?0:1]=snap1(p.x);if(d[1]-d[0]<1.5){if(k[0]==='x0')d[0]=d[1]-1.5;else d[1]=d[0]+1.5}}}
   else{const o=OBST[edit.sel];if(k[0]==='move'){const dx=snap1(p.x-start.x),dz=snap1(p.z-start.z);o[0]=orig[0]+dx;o[1]=orig[1]+dx;o[2]=orig[2]+dz;o[3]=orig[3]+dz}else applyKeys(o,k,p,true)}
   editRedraw();
 });
@@ -1225,19 +1229,20 @@ window.addEventListener('pointerup',()=>{
   controls.enabled=true;
 });
 $('eAdd').addEventListener('click',()=>{edit.adding=!edit.adding;$('eAdd').classList.toggle('on',edit.adding);$('eHelp').textContent=edit.adding?'Drag a rectangle on the floor to mark the no-go zone.':'Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.'});
-$('eDel').addEventListener('click',()=>{if(edit.sel>=0){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
+$('eDoor').addEventListener('click',()=>{DOORS.push([snap1(FLOOR.x1-12),snap1(FLOOR.x1-5)]);edit.dsel=DOORS.length-1;edit.sel=-1;editRedraw();refresh();$('eHelp').textContent='Drag the orange dots along the south wall to place the door. Delete removes it.'});
+$('eDel').addEventListener('click',()=>{if(edit.dsel>=0){DOORS.splice(edit.dsel,1);edit.dsel=-1;editRedraw();refresh();return}if(edit.sel>=0){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
 window.addEventListener('keydown',e=>{if(edit.on&&(e.key==='Delete'||e.key==='Backspace')&&edit.sel>=0&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')){OBST.splice(edit.sel,1);edit.sel=-1;editRedraw();refresh()}});
-$('eReset').addEventListener('click',()=>{const d=SITES.find(x=>x.k===SITE)||SITES[0];useCfg({floor:d.floor,obst:d.obst||[],yard:null});edit.sel=-1;editRedraw();refresh()});
+$('eReset').addEventListener('click',()=>{const d=SITES.find(x=>x.k===SITE)||SITES[0];useCfg({floor:d.floor,obst:d.obst||[],yard:null,doors:(d.doors||[]).map(o=>o.slice())});edit.sel=-1;edit.dsel=-1;editRedraw();refresh()});
 function setEdit(on){
-  edit.on=on;edit.adding=false;edit.sel=-1;$('eAdd').classList.remove('on');
+  edit.on=on;edit.adding=false;edit.sel=-1;edit.dsel=-1;$('eAdd').classList.remove('on');
   $('tEdit').setAttribute('aria-pressed',on);$('editBar').classList.toggle('hide',!on);handleGroup.visible=on;
-  if(on){zoneGroup.visible=true;$('tZone').setAttribute('aria-pressed','true');if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());edit.backup={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),yard:Object.assign({},YARD)};rebuildHandles();editInfo();$('legend3d').classList.add('hide')}
+  if(on){zoneGroup.visible=true;$('tZone').setAttribute('aria-pressed','true');if(YARD.x1<=YARD.x0)Object.assign(YARD,yardDefault());edit.backup={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),yard:Object.assign({},YARD),doors:DOORS.map(o=>o.slice())};rebuildHandles();editInfo();$('legend3d').classList.add('hide')}
   else{banner('');controls.enabled=true;if(tab==='3d')$('legend3d').classList.remove('hide')}
 }
 $('tEdit').addEventListener('click',()=>{if(tab!=='3d')showTab('3d');setEdit(!edit.on)});
 $('eCancel').addEventListener('click',()=>{if(edit.backup)useCfg(edit.backup);buildZones();setEdit(false);refresh()});
 $('eSave').addEventListener('click',()=>{
-  const v={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),yard:Object.assign({},YARD),at:new Date().toISOString()};
+  const v={floor:Object.assign({},FLOOR),obst:OBST.map(o=>o.slice()),yard:Object.assign({},YARD),doors:DOORS.map(o=>o.slice()),at:new Date().toISOString()};
   savedFloor[SITE]=v;if(db)db.collection('settings').doc('floor-'+SITE).set(v);
   setEdit(false);flash($('scanMsg'),'Warehouse and truck area saved',true);refresh();
 });
@@ -1351,13 +1356,17 @@ function drawCranes(){
   units.forEach(u=>{if(u.status!=='not_started'&&!(inWh(u)))return;const s=L.slots.get(u.id);if(!s||s.nofit||(s.shared&&selected!==u.id))return;
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
   const dateTxt=u=>{const sp=spanOf(u);const f=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});return f(sp[0])+' \u2192 '+f(sp[1]-D1)};
-  ents.forEach(P=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),col=bad?0xdc2626:0x16a34a,op=bad?0.34:0.2;
-    const cx=(P.r[0]+P.r[1])/2,cz=(P.r[2]+P.r[3])/2,zd=FLOOR.z0-1.2,y=0.12,c=new THREE.Color(col);
-    const pts=[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]];     // entry point -> in place -> exit point
+  ents.sort((a,b)=>a.u.id<b.u.id?-1:1);
+  ents.forEach((P,i)=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),hue=(i*137.5)%360,css='hsl('+Math.round(hue)+',72%,42%)',c=new THREE.Color(css);
+    const cx=(P.r[0]+P.r[1])/2,cz=(P.r[2]+P.r[3])/2,zd=FLOOR.z0-1.2,y=0.12+i*0.004;
+    const pts=[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]];     // in through the door -> in place -> out through the door
     const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p[0],y,p[1])));
-    const ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:bad?0.95:0.8,depthTest:false}));ln.renderOrder=9;craneGroup.add(ln);
-    [[pts[0],0x2563eb],[pts[2],col],[pts[4],0x1c2430]].forEach(d=>{const m=new THREE.Mesh(new THREE.CircleGeometry(0.4,16),new THREE.MeshBasicMaterial({color:d[1],depthTest:false,transparent:true,opacity:.9}));m.rotation.x=-Math.PI/2;m.position.set(d[0][0],y+0.01,d[0][1]);m.renderOrder=10;craneGroup.add(m)});
-    const t=textSprite(P.u.id+'  '+dateTxt(P.u),{size:36,fg:'#1f2933',bg:'rgba(255,255,255,0.9)',height:1.0});t.position.set((P.r[0]+P.r[1])/2,UNIT_H+2.3,(P.r[2]+P.r[3])/2);craneGroup.add(t)});
+    const ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:0.95,depthTest:false}));ln.renderOrder=9;craneGroup.add(ln);
+    for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<2.2)continue;
+      const m=new THREE.Mesh(new THREE.ConeGeometry(0.4,1.0,10),new THREE.MeshBasicMaterial({color:c,depthTest:false}));
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx/len,0,dz/len));m.position.set((a[0]+b[0])/2,y+0.05,(a[1]+b[1])/2);m.renderOrder=10;craneGroup.add(m)}
+    const dot=new THREE.Mesh(new THREE.CircleGeometry(0.5,16),new THREE.MeshBasicMaterial({color:bad?0xdc2626:c,depthTest:false}));dot.rotation.x=-Math.PI/2;dot.position.set(cx,y+0.02,cz);dot.renderOrder=11;craneGroup.add(dot);
+    const t=textSprite((bad?'\u26A0 ':'')+P.u.id+'  '+dateTxt(P.u),{size:36,fg:'#fff',bg:bad?'#dc2626':css,height:1.0});t.position.set(cx,UNIT_H+2.3,cz);craneGroup.add(t)});
 }
 /* ---------- layout bar: pick one of three generated layouts, agree it, or drag a plantroom to adjust ---------- */
 function paintLay(){
