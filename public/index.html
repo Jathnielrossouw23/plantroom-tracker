@@ -1090,9 +1090,9 @@ function sync3d(){
       D[0].visible=cl&&!open;D[1].visible=cl;
       if(open){v.mat.opacity=Math.min(v.mat.opacity,0.22);v.mat.depthWrite=false}                                   // roof + status band need cladding
       D[3].visible=has('steel');                                       // base frame
-      if(!cl){v.mat.opacity=Math.min(v.mat.opacity,has('design')?0.14:0.07);v.mat.depthWrite=false}
-      v.edges.material.opacity=cl?1:(has('design')?0.8:0.45);v.edges.material.transparent=true;
-      v.phase=cl?'':has('steel')?'frame only':has('design')?'design done':'not started'}
+      if(!cl){v.mat.opacity=Math.min(v.mat.opacity,0.07);v.mat.depthWrite=false}
+      v.edges.material.opacity=cl?1:0.45;v.edges.material.transparent=true;
+      v.phase=cl?'':has('steel')?'frame only':'not started'}
     let s=shipped?truckSlot(ti++):L.slots.get(u.id);
     if(s&&s.shared&&selected!==u.id)v.group.visible=false;
     if(!s)s={x:0,z:0,rot:0};
@@ -1163,7 +1163,7 @@ canvas.addEventListener('pointermove',e=>{
     const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length;
     hov.textContent='';hov.appendChild(el('b','',u.id+(dispName(u)?' · '+dispName(u):'')));
     hov.appendChild(el('div','',STATUS[LEGACY[u.status]||u.status].label+(u.job?' · '+u.job:'')));
-    hov.appendChild(el('div','',n+' of 9 workstreams · '+u.len+' × '+u.wid+' m'));
+    hov.appendChild(el('div','',n+' of 8 workstreams · '+u.len+' × '+u.wid+' m'));
     hov.classList.remove('hide');hov.style.left=Math.min(innerWidth-230,cx+14)+'px';hov.style.top=(cy+14)+'px'});
 });
 canvas.addEventListener('pointerleave',()=>{hoverId=null;hov.classList.add('hide')});
@@ -1631,7 +1631,7 @@ function renderChips(){
     const b=el('button','chip',l+' '+counts[k]);b.setAttribute('aria-pressed',filter===k);
     b.addEventListener('click',()=>{filter=k;renderChips();renderList()});c.appendChild(b)});
 }
-const WORKSTREAMS=[['design','Design & Engineering'],['steel','Structural Steel & Base Frame'],['enclosure','Enclosure & Cladding'],['joinery','Joinery & Architectural Fit-Out'],['plant','Major Plant Positioning'],['pipework','Mechanical & Pipework Fabrication'],['lagging','Thermal Insulation & Cladding (Lagging)'],['controls','Electrical, Controls & BMS'],['qa','Quality Assurance, FAT & Dispatch']];
+const WORKSTREAMS=[['steel','Structural Steel & Base Frame'],['enclosure','Enclosure & Cladding'],['joinery','Joinery & Architectural Fit-Out'],['plant','Major Plant Positioning'],['pipework','Mechanical & Pipework Fabrication'],['lagging','Thermal Insulation & Cladding (Lagging)'],['controls','Electrical, Controls & BMS'],['qa','Quality Assurance, FAT & Dispatch']];
 function workOf(u){if(u.work)return u.work;const w={};if(['built','shipped','on_site','complete'].includes(LEGACY[u.status]||u.status))WORKSTREAMS.forEach(x=>{w[x[0]]={at:null}});return w}
 const fmtT=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleString('en-GB',{day:'2-digit',month:'short'})+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
 function setWork(u,key,done){
@@ -1656,7 +1656,7 @@ function renderList(){
     const stt=LEGACY[u.status]||u.status,MAIN=['not_started','started','shipped','on_site','complete'];
     const sIdx=MAIN.indexOf(stt==='built'?'started':stt);
     const col='#'+STATUS[MAIN[Math.max(0,sIdx)]].color.toString(16).padStart(6,'0');
-    const trk=el('div','trk');trk.setAttribute('aria-label',u.id+': '+STATUS[u.status].label+', '+wn+' of 9 workstreams');
+    const trk=el('div','trk');trk.setAttribute('aria-label',u.id+': '+STATUS[u.status].label+', '+wn+' of 8 workstreams');
     const steps=[{k:'not_started',m:1},{k:'started',m:1}].concat(WORKSTREAMS.map((x,i)=>({w:x,i}))).concat([{k:'shipped',m:1},{k:'on_site',m:1},{k:'complete',m:1}]);
     steps.forEach(sp=>{
       let done,cur=false,label,dtx='';
@@ -1712,7 +1712,7 @@ function renderDetail(){
 }
 function renderWork(u){
   const box=$('dWork');box.textContent='';const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length;
-  box.appendChild(el('div','wkh','Workstreams · '+n+' of 9 done'));
+  box.appendChild(el('div','wkh','Workstreams · '+n+' of 8 done'));
   const pre=['not_started','started','built'].includes(LEGACY[u.status]||u.status);
   WORKSTREAMS.forEach((x,i)=>{const r=el('button','wkr'+(w[x[0]]?' on':''));r.type='button';
     r.appendChild(el('span','bx',w[x[0]]?'✓':''));r.appendChild(el('span','tx',(i+1)+'. '+x[1]));
@@ -2061,7 +2061,7 @@ function renderCal(){
     // actual bar: read-only, only moves when the plantroom is scanned / tapped
     if(i.st!=='not_started'){
       const overdue=i.st!=='shipped'&&now>i.pl.p1,col=i.st==='shipped'?'#64748b':overdue?'#dc2626':'#2563eb';
-      const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/9');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=unitCol(u.id);
+      const ab=el('div','calact',(i.st==='shipped'?'Sent · ':'')+n+'/8');ab.style.left=X(i.s0)+'px';ab.style.width=Math.max(8,X(i.end)-X(i.s0))+'px';ab.style.background=col+'66';ab.style.borderColor=unitCol(u.id);
       ab.title=u.id+': started '+fmtD(i.s0)+(i.st==='shipped'?', sent '+fmtD(i.end):', in the warehouse now')+' (updates by scan / NFC only)\n'+planNote(u,i.pl,SD);ab.style.pointerEvents='none';tr.appendChild(ab)}
     r.appendChild(tr);r.addEventListener('click',()=>select(u.id,false));
     grid.appendChild(r)});
