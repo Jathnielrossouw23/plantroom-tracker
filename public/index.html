@@ -911,6 +911,7 @@ const cube=new THREE.BoxGeometry(1,1,1),cubeEdges=new THREE.EdgesGeometry(cube);
 const PANEL=0xcdd1d4;
 const ROOF_G=(()=>{const sh=new THREE.Shape();sh.moveTo(-0.5,0);sh.lineTo(0.5,0);sh.lineTo(0,1);sh.closePath();const g=new THREE.ExtrudeGeometry(sh,{depth:1,bevelEnabled:false});g.translate(0,0,-0.5);g.rotateY(Math.PI/2);g.userData.shared=true;return g})();
 const PLANE=new THREE.PlaneGeometry(1,1);PLANE.userData.shared=true;
+const CYL=new THREE.CylinderGeometry(1,1,1,10);CYL.userData.shared=true;
 const LOUVRE_TEX=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#9ea5ab';x.fillRect(0,0,64,64);
   for(let y=2;y<64;y+=6){x.fillStyle='#5d646b';x.fillRect(0,y,64,2.5);x.fillStyle='#d3d8dc';x.fillRect(0,y+3,64,1.2)}
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t})();
@@ -940,6 +941,18 @@ function decorate(v,u){
   for(let k=0;k<=n;k++){const x=-L/2+0.07+k*(L-0.14)/n;[1,-1].forEach(sg=>bx(x,H/2,sg*zz,t,H,t))}
   [1,-1].forEach(sg=>{bx(0,H-0.07,sg*zz,L,t,t);bx(0,0.5,sg*zz,L,t,t);bx(sg*(L/2-0.07),H-0.07,0,t,t,W);bx(sg*(L/2-0.07),0.5,0,t,t,W)});
   const nz=Math.max(1,Math.round(W/2.4));for(let k=1;k<nz;k++){const z=-W/2+k*W/nz;[1,-1].forEach(sg=>bx(sg*(L/2-0.07),H/2,z,t,H,t))}
+  // generic pipework route (flow + return) and the lagging that follows the same route
+  if(L>=3&&W>=1.6){
+    const Y=new THREE.Vector3(0,1,0),seg=(a,b,mat,r,part)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),dir=B.clone().sub(A),len=dir.length();
+      const m=new THREE.Mesh(CYL,mat);m.scale.set(r,len,r);m.position.copy(A).add(B).multiplyScalar(0.5);m.quaternion.setFromUnitVectors(Y,dir.normalize());m.userData.part=part;d.add(m)};
+    const zf=-W*0.22,zr=-W*0.22+0.32,yf=1.45,yr=1.0,x0=-L/2+0.9,x1=L/2-0.9,zb=W*0.22;
+    const route=[];
+    route.push([[x0,yf,zf],[x1,yf,zf],'F'],[[x0,yr,zr],[x1,yr,zr],'R']);
+    [-0.3,0,0.3].forEach(k=>{const x=L*k;
+      route.push([[x,yf,zf],[x,yf,zb],'F'],[[x,yr,zr],[x,yr,zb+0.32],'R'],[[x,0.55,zb],[x,yf,zb],'F'],[[x,0.55,zb+0.32],[x,yr,zb+0.32],'R']);
+      route.push([[x-0.25,0.55,zb],[x+0.25,0.55,zb],'F'],[[x-0.25,0.55,zb+0.32],[x+0.25,0.55,zb+0.32],'R'])});
+    route.forEach(r=>{seg(r[0],r[1],r[2]==='F'?v.pipeF:v.pipeR,0.07,'pipe');seg(r[0],r[1],v.lagM,0.14,'lag')});
+  }
   // second, smaller access door on the far side
   if(L>=5&&W>=2)plane(v.doorLeaf,0.9,2.0,L*0.3,1.45,-1);
 }
@@ -959,9 +972,10 @@ function ensureView(u){
   dm.push(seamMat,louvre,doorLeaf,doorFrame);
   const dec=new THREE.Group();g.add(dec);
   const steel=new THREE.MeshStandardMaterial({color:0x3b4452,roughness:0.5,metalness:0.6,transparent:true});dm.push(steel);
+  const pipeF=new THREE.MeshStandardMaterial({color:0xc2410c,roughness:0.4,metalness:0.6,transparent:true}),pipeR=new THREE.MeshStandardMaterial({color:0x1d4ed8,roughness:0.4,metalness:0.6,transparent:true}),lagM=new THREE.MeshStandardMaterial({color:0xd9dde2,roughness:0.85,metalness:0.05,transparent:true});dm.push(pipeF,pipeR,lagM);
   const label=textSprite(u.id,{size:44,fg:'#1f2933',bg:'rgba(255,255,255,0.92)',height:0.95});label.userData.id=u.id;g.add(label);
   unitGroup.add(g);
-  v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
+  v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,pipeF,pipeR,lagM,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
 }
 function sync3d(){
   const L=layout();let ti=0;
@@ -983,9 +997,10 @@ function sync3d(){
     D[2].visible=false;
     D[3].scale.set(u.len+0.12,0.42,u.wid+0.12);D[3].position.set(off,lift+0.21,0);                                          // base frame (status colour)
     v.dm.forEach(m=>{m.opacity=Math.max(0.35,st.opacity);m.depthWrite=st.opacity>=1});
-    {const wk=workOf(u),has=k=>!!wk[k],cl=has('enclosure'),shown={frame:has('steel')&&!(cl&&has('qa')&&false),clad:cl,door:has('joinery'),louvre:has('pipework')};
+    {const wk=workOf(u),has=k=>!!wk[k],cl=has('enclosure'),open=has('pipework')&&!has('qa'),shown={frame:has('steel'),clad:cl,door:has('joinery'),louvre:has('pipework'),pipe:has('pipework'),lag:has('lagging')};
       v.dec.children.forEach(c=>{c.visible=shown[c.userData.part]!==false&&(c.userData.part?shown[c.userData.part]:true)});
-      D[0].visible=cl;D[1].visible=cl;                                   // roof + status band need cladding
+      D[0].visible=cl&&!open;D[1].visible=cl;
+      if(open){v.mat.opacity=Math.min(v.mat.opacity,0.22);v.mat.depthWrite=false}                                   // roof + status band need cladding
       D[3].visible=has('steel');                                       // base frame
       if(!cl){v.mat.opacity=Math.min(v.mat.opacity,has('design')?0.14:0.07);v.mat.depthWrite=false}
       v.edges.material.opacity=cl?1:(has('design')?0.8:0.45);v.edges.material.transparent=true;
@@ -1276,15 +1291,25 @@ function placeCandidates(name){
   return out.filter(x=>x.length>2);
 }
 async function guessDest(u){
-  for(const c of placeCandidates(u.name||u.id)){const g=await geocode(c);if(g)return {name:c,lat:g.lat,lon:g.lon,guessed:true,label:g.label}}
+  for(const c of placeCandidates((typeof dispName==='function'?dispName(u):'')||u.name||u.id)){const g=await geocode(c);if(g)return {name:c,lat:g.lat,lon:g.lon,guessed:true,label:g.label}}
   return null;
 }
-function routeKey(u){return warehouse&&u.dest?[warehouse.lat,warehouse.lon,u.dest.lat,u.dest.lon].map(x=>(+x).toFixed(4)).join(','):''}
+const guesses=new Map();      // unit id -> {lat,lon,name} | false (no match) | null (looking)
+let qTail=Promise.resolve();
+const queued=(fn,gap)=>{const p=qTail.then(fn);qTail=p.catch(()=>{}).then(()=>new Promise(r=>setTimeout(r,gap||0)));return p};
+function destOf(u){
+  if(u.dest&&isFinite(u.dest.lat))return u.dest;
+  if(!u.dest&&!guesses.has(u.id)&&typeof window.APP_KEY!=='undefined'){guesses.set(u.id,null);
+    queued(()=>guessDest(u),400).then(g=>{guesses.set(u.id,g||false);if(tab==='map')drawMap()})}
+  const g=guesses.get(u.id);return g||null;
+}
+function routeKey(u){const d=destOf(u);return warehouse&&d?[warehouse.lat,warehouse.lon,d.lat,d.lon].map(x=>(+x).toFixed(4)).join(','):''}
 function ensureRoute(u){
   const key=routeKey(u);if(!key)return null;
   const cur=routes.get(u.id);if(cur&&cur.key===key)return cur;
   const rec={key,state:'loading'};routes.set(u.id,rec);
-  srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+u.dest.lat+','+u.dest.lon).then(r=>{
+  const dd=destOf(u);
+  queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon),150).then(r=>{
     if(r&&r.coords){rec.state='ok';rec.km=r.distance/1000;rec.min=r.duration/60*HGV_FACTOR;rec.coords=r.coords}else rec.state='none';
     if(tab==='map')drawMap();
   });
@@ -1352,6 +1377,14 @@ function drawMapNow(){
     svg.appendChild(svgEl('path',{d,fill:home?'#f4f1e8':'#e5e8ec',stroke:'#9aa7b4','stroke-width':home?0.8:0.5,'stroke-linejoin':'round'}));
   });
   if(!landProj.length){const t=svgEl('text',{x:20,y:30,fill:'#667085','font-size':13});t.textContent='Loading map…';svg.appendChild(t)}
+  // planned routes: every plantroom still to be delivered, site taken from its name, drawn faint
+  if(warehouse)[...units.values()].filter(u=>['not_started','started','built'].includes(u.status)).forEach(u=>{
+    const dd=destOf(u);if(!dd)return;const rt=ensureRoute(u);
+    if(rt&&rt.state==='ok'){let d='';rt.coords.forEach((c,i)=>{const [x,y]=P(c[0],c[1]);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)});
+      svg.appendChild(svgEl('path',{d,fill:'none',stroke:'#2563eb','stroke-width':5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.18}))}
+    const [x,y]=P(dd.lon,dd.lat);
+    svg.appendChild(svgEl('circle',{cx:x,cy:y,r:6,fill:'#2563eb','fill-opacity':0.18,stroke:'#2563eb','stroke-opacity':0.45,'stroke-width':1.5}));
+  });
   [...units.values()].filter(u=>u.status==='shipped'&&u.dest&&warehouse).forEach(u=>{
     const rt=ensureRoute(u);
     if(rt&&rt.state==='ok'){let d='';rt.coords.forEach((c,i)=>{const [x,y]=P(c[0],c[1]);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)});
@@ -1359,6 +1392,8 @@ function drawMapNow(){
     else{const [x1,y1]=P(warehouse.lon,warehouse.lat),[x2,y2]=P(u.dest.lon,u.dest.lat);
       svg.appendChild(svgEl('line',{x1,y1,x2,y2,stroke:'#2563eb','stroke-width':2.5,'stroke-dasharray':'6 5',opacity:0.7}))}
   });
+  {const miss=[...units.values()].filter(u=>['not_started','started','built'].includes(u.status)&&!(u.dest&&isFinite(u.dest.lat))&&guesses.get(u.id)===false).map(u=>u.id);
+   if(miss.length){const t=svgEl('text',{x:w/2,y:h-8,'text-anchor':'middle',fill:'#475467','font-size':12});t.textContent='No site found from the name: '+miss.slice(0,8).join(', ')+(miss.length>8?' +'+(miss.length-8):'');svg.appendChild(t)}}
   const pins=sitePins();
   const seen=new Map();
   pins.forEach(p=>{
