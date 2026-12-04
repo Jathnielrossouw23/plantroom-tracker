@@ -103,12 +103,17 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 #bottom details{margin-top:6px;flex:none}
 @media (max-width:820px){#bottom{grid-template-columns:1fr;height:auto;max-height:60vh;overflow:auto}#bottom .list{max-height:240px}}
 
+#bottom{grid-template-columns:1fr}
+#logModal{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px}
+#logModal section{width:min(560px,100%);max-height:80vh;display:flex;flex-direction:column;overflow:hidden}
+#logModal .log{max-height:none;flex:1;overflow:auto}
+
 </style>
 </head>
 <body>
 <header>
   <div><h1 id="siteTitle">Plantroom Tracker</h1><div class="sub">Not started → Started → Built (in warehouse) → Shipped (truck) → On site → In place</div></div>
-  <span id="sync" class="sync">Starting…</span>
+  <button class="btn sm" id="tLog" style="margin-left:auto">Movement log</button><span id="sync" class="sync" style="margin-left:10px">Starting…</span>
 </header>
 <nav id="siteTabs" aria-label="Sites"></nav>
 <main>
@@ -217,6 +222,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 
   </aside>
 </main>
+<div id="logModal" class="hide"><section><div style="display:flex;align-items:center;margin-bottom:8px"><h2 style="margin:0;flex:1">Movement log</h2><button class="btn sm" id="logClose">Close</button></div><div class="log" id="log"><span class="muted">Nothing logged yet.</span></div></section></div>
 <div id="bottom">
     <section>
       <h2>Plantrooms <span id="total" class="muted"></span></h2>
@@ -239,10 +245,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       </details>
     </section>
 
-    <section>
-      <h2>Movement log</h2>
-      <div class="log" id="log"><span class="muted">Nothing logged yet.</span></div>
-    </section>
+
 </div>
 
 <script>
@@ -889,6 +892,10 @@ function exportPlanPdf(){
   }).catch(()=>{try{doc.save('7-enterprise-way-plan.pdf')}catch(e){toast('Downloads are blocked here',false)}});
 }
 $('tPdf').addEventListener('click',()=>{try{exportPlanPdf()}catch(e){toast('PDF failed: '+e.message,false)}});
+$('tLog').addEventListener('click',()=>$('logModal').classList.remove('hide'));
+$('logClose').addEventListener('click',()=>$('logModal').classList.add('hide'));
+$('logModal').addEventListener('click',e=>{if(e.target.id==='logModal')$('logModal').classList.add('hide')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('logModal').classList.add('hide')});
 toggle($('tRoof'),on=>layers.roof.forEach(o=>o.visible=on));
 toggle($('tWalls'),on=>layers.walls.forEach(o=>o.visible=on));
 toggle($('tLabels'),on=>{labelsOn=on});
