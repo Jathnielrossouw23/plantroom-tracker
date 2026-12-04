@@ -274,6 +274,7 @@ body:not(.admin) .calplan .h{display:none}
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="false">Labels</button>
         <button id="tZone" aria-pressed="true">Build area</button>
+        <button id="tCrane" aria-pressed="false" title="Crane zones, planned dates and exit routes">Crane routes</button>
         <button id="tEdit" class="adm" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
         <button id="tReset">Reset view</button>
         <button id="tPdf" title="Download a plan drawing of the warehouse">Plan PDF</button>
@@ -290,7 +291,7 @@ body:not(.admin) .calplan .h{display:none}
       <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
       <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
     </div>
-    <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
+    <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
     <div class="legend" id="legend3d">
       <span><i class="dot" style="background:var(--ns)"></i>Received (plan)</span>
       <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
@@ -1337,7 +1338,7 @@ $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
-let craneOn=true;const craneGroup=new THREE.Group();scene.add(craneGroup);
+let craneOn=false;const craneGroup=new THREE.Group();scene.add(craneGroup);
 function drawCranes(){
   while(craneGroup.children.length){const c=craneGroup.children[0];craneGroup.remove(c);if(c.geometry)c.geometry.dispose();if(c.material&&c.material.map)c.material.map.dispose();if(c.material)c.material.dispose()}
   if(!craneOn||tab!=='3d')return;
@@ -1351,8 +1352,11 @@ function drawCranes(){
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
   const dateTxt=u=>{const sp=spanOf(u);const f=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});return f(sp[0])+' \u2192 '+f(sp[1]-D1)};
   ents.forEach(P=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),col=bad?0xdc2626:0x16a34a,op=bad?0.34:0.2;
-    if(R.along[1]-R.along[0]>P.r[1]-P.r[0]+0.2)pl(R.along[0]+0.15,R.along[1]-0.15,R.along[2]+0.15,R.along[3]-0.15,col,op*0.8,0.05);
-    pl(R.out[0]+0.15,R.out[1]-0.15,R.out[2],R.out[3],col,op,0.05);
+    const cx=(P.r[0]+P.r[1])/2,cz=(P.r[2]+P.r[3])/2,zd=FLOOR.z0-1.2,y=0.12,c=new THREE.Color(col);
+    const pts=[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]];     // entry point -> in place -> exit point
+    const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p[0],y,p[1])));
+    const ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:bad?0.95:0.8,depthTest:false}));ln.renderOrder=9;craneGroup.add(ln);
+    [[pts[0],0x2563eb],[pts[2],col],[pts[4],0x1c2430]].forEach(d=>{const m=new THREE.Mesh(new THREE.CircleGeometry(0.4,16),new THREE.MeshBasicMaterial({color:d[1],depthTest:false,transparent:true,opacity:.9}));m.rotation.x=-Math.PI/2;m.position.set(d[0][0],y+0.01,d[0][1]);m.renderOrder=10;craneGroup.add(m)});
     const t=textSprite(P.u.id+'  '+dateTxt(P.u),{size:36,fg:'#1f2933',bg:'rgba(255,255,255,0.9)',height:1.0});t.position.set((P.r[0]+P.r[1])/2,UNIT_H+2.3,(P.r[2]+P.r[3])/2);craneGroup.add(t)});
 }
 /* ---------- layout bar: pick one of three generated layouts, agree it, or drag a plantroom to adjust ---------- */
@@ -1362,8 +1366,10 @@ function paintLay(){
   $('layTxt').textContent=n?((layPreview?'Preview':ag?ag+' of '+n+' agreed':n+' to place')+(sc?' · boxed in '+sc.boxed+' · travel '+Math.round(sc.travel)+' m':'')):'Nothing to place';
   $('layOk').disabled=!n||(!layPreview&&ag===n);$('layClr').disabled=!ag&&!layPreview;
 }
-$('layRe').addEventListener('click',()=>{laySeed++;layPreview=true;layoutCache={key:'',slots:new Map(),nofit:[]};refresh()});
-$('layCr').addEventListener('click',()=>{craneOn=!craneOn;$('layCr').classList.toggle('on',craneOn);drawCranes()});
+$('layRe').addEventListener('click',()=>{laySeed++;layPreview=true;if(!craneOn)setCranes(true);layoutCache={key:'',slots:new Map(),nofit:[]};refresh()});
+function setCranes(on){craneOn=on;$('layCr').classList.toggle('on',on);$('tCrane').setAttribute('aria-pressed',on);drawCranes()}
+$('layCr').addEventListener('click',()=>setCranes(!craneOn));
+$('tCrane').addEventListener('click',()=>setCranes(!craneOn));
 $('layOk').addEventListener('click',async()=>{
   const L=layout();
   for(const u of [...units.values()].filter(u=>u.status==='not_started')){const s=L.slots.get(u.id);if(!s||s.nofit)continue;
