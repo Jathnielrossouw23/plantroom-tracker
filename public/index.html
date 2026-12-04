@@ -96,6 +96,13 @@ nav#siteTabs{display:flex;gap:2px;overflow-x:auto;padding:6px 14px 0;background:
 nav#siteTabs button{flex:0 0 auto;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);font:inherit;font-size:14px;font-weight:600;padding:8px 12px;cursor:pointer;white-space:nowrap}
 nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 
+#bottom{flex:none;height:clamp(250px,32vh,340px);display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:10px;padding:10px;background:var(--bg);border-top:1px solid var(--line);min-height:0}
+#bottom section{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#bottom .list{max-height:none;flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 10px;align-content:start;margin:0}
+#bottom .log{max-height:none;flex:1;min-height:0}
+#bottom details{margin-top:6px;flex:none}
+@media (max-width:820px){#bottom{grid-template-columns:1fr;height:auto;max-height:60vh;overflow:auto}#bottom .list{max-height:240px}}
+
 </style>
 </head>
 <body>
@@ -145,8 +152,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
   <aside>
     <section>
       <h2>Scan</h2>
-      <label for="mode">When a code is scanned</label>
-      <select id="mode">
+      <select id="mode" style="display:none">
         <option value="auto">Move to its next stage (recommended)</option>
         <option value="open">Just open the plantroom</option>
         <option value="start">Start (lock in its planned place)</option>
@@ -155,9 +161,8 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         <option value="arrive">Arrived on site</option>
         <option value="complete">In place (complete)</option>
       </select>
-      <div id="scanSiteWrap"></div>
-      <div class="muted" style="margin-top:6px">Handheld scanner: click anywhere on this page, then scan. Phone: use the camera button.</div>
-      <label for="scanId">Plantroom ID or scanned code</label>
+      <div id="scanSiteWrap" style="display:none"></div>
+      <div class="muted" style="margin-bottom:6px">Scan a barcode and the plantroom moves to its next stage automatically. Or search by reference:</div>
       <div class="row">
         <input type="text" id="scanId" placeholder="PR-001" autocapitalize="characters" autocomplete="off">
         <button class="btn primary" id="scanGo" style="flex:none">Go</button>
@@ -168,8 +173,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
         </label>
       </div>
       <div id="scanMsg" class="msg hide"></div>
-      <label for="who">Your name (saved in the log)</label>
-      <input type="text" id="who" placeholder="Name" autocomplete="name">
+      <input type="text" id="who" placeholder="Name" autocomplete="name" style="display:none">
     </section>
 
     <section id="detail" class="hide">
@@ -211,6 +215,9 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
 
     </section>
 
+  </aside>
+</main>
+<div id="bottom">
     <section>
       <h2>Plantrooms <span id="total" class="muted"></span></h2>
       <div id="fitWarn" class="msg warn hide"></div>
@@ -236,8 +243,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
       <h2>Movement log</h2>
       <div class="log" id="log"><span class="muted">Nothing logged yet.</span></div>
     </section>
-  </aside>
-</main>
+</div>
 
 <script>
 /* talks to this site's own server (shared live data) */
