@@ -262,6 +262,7 @@ nav#siteTabs button.on{color:#1d4ed8;border-bottom-color:#1d4ed8}
     <div id="scanAsk" class="hide" style="position:fixed;left:50%;transform:translateX(-50%);top:140px;z-index:50;background:#fff;border:2px solid #166534;border-radius:10px;padding:12px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600"></div>
 <div id="toast" class="banner toast hide"></div>
     <div id="cal"><div class="calhd"><span class="calkey"><i style="background:#94a3b8"></i>Planned<i style="background:#2563eb55;border:2px solid #2563eb;box-sizing:border-box"></i>Actual</span><b id="calSum" class="calsum" hidden></b>
+      <button class="btn calimp" id="calMake" type="button">Create plantrooms from schedule</button>
       <label class="btn calimp">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
     <div class="map" id="map">
@@ -1601,6 +1602,22 @@ $('scanPhoto').addEventListener('change',async e=>{
   e.target.value='';
 });
 
+/* one plantroom per schedule row (skips rows that already have one) */
+$('calMake').addEventListener('click',async()=>{
+  const ps=prog.filter(p=>p.kind==='project');
+  if(!ps.length){alert('No schedule loaded yet.');return}
+  const have=new Set([...allUnits.values()].map(u=>u.project).filter(Boolean));
+  const todo=ps.filter(p=>!have.has(p.id)&&![...units.values()].some(u=>projectOf(u)&&projectOf(u).id===p.id));
+  if(!todo.length){flash($('scanMsg'),'Every schedule row already has a plantroom',true);return}
+  if(!confirm('Create '+todo.length+' plantroom'+(todo.length===1?'':'s')+' from the schedule?'))return;
+  let n=Math.max(0,...[...allUnits.values()].map(u=>{const m=/(\d+)$/.exec(u.id);return m?+m[1]:0}));
+  const pf=SITE_DEF().pfx||'PR-';
+  for(const p of todo){n++;const id=(SITE_DEF().pfx?SITE_DEF().pfx:'PR-')+String(n).padStart(3,'0');
+    const done=p.status==='Complete';
+    const u={id,name:p.title.trim(),project:p.id,job:p.detail||'',status:done?'complete':'not_started',site:SITE,len:6,wid:3,pos:null,dest:null,completed:done?nowIso():null,updatedAt:nowIso(),updatedBy:who||'schedule'};
+    await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:u.status,site:'',by:who||'schedule',at:nowIso(),note:'created from schedule'})}
+  flash($('scanMsg'),todo.length+' plantrooms created from the schedule',true);
+});
 /* add + seed */
 $('nProj').addEventListener('change',()=>{if($('nProj').value)$('nName').value=$('nProj').value});
 $('add').addEventListener('click',async()=>{
@@ -1712,10 +1729,10 @@ const DAY=864e5,WEEK=7*864e5;
 const wkStart=d=>{const x=new Date(d);x.setUTCHours(0,0,0,0);x.setUTCDate(x.getUTCDate()-((x.getUTCDay()+6)%7));return +x};
 const fmtD=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',timeZone:'UTC'});
 /* plan for one plantroom: its programme project's main assembly run (largest shed loading) */
-function dispName(u){const p=typeof projectOf==='function'&&projectOf(u);return (p&&p.title)||u.name||''}
+function dispName(u){const p=typeof projectOf==='function'&&projectOf(u);if(!p||!p.title)return u.name||'';const same=prog.filter(x=>x.kind==='project'&&x.title===p.title);return same.length>1?p.title.trim()+' '+(same.indexOf(same.find(x=>x.id===p.id))+1):p.title.trim()}
 function projectOf(u){
   const ps=prog.filter(p=>p.kind==='project');
-  if(u.project){const p=ps.find(p=>p.title===u.project);if(p)return p}
+  if(u.project){const p=ps.find(p=>p.id===u.project)||ps.find(p=>p.title===u.project);if(p)return p}
   const key=((u.name||'')+' '+(u.job||'')).toLowerCase();
   return ps.find(p=>p.title&&key.includes(p.title.toLowerCase().trim()))||null;
 }
