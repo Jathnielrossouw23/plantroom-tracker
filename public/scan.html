@@ -14,6 +14,14 @@ body{display:flex;align-items:center;justify-content:center;text-align:center;pa
 .steps i.on{background:#fff}
 .lbls{display:flex;gap:6px;max-width:420px;margin:6px auto 0;font-size:11px;opacity:.85}
 .lbls span{flex:1}
+.cl{max-width:480px;margin:14px auto 0;text-align:left}
+.cl button{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 8px;padding:14px 14px;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font:600 16px system-ui,sans-serif;text-align:left;cursor:pointer}
+.cl button.on{background:#fff;color:#14532d;border-color:#fff}
+.cl button .bx{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid currentColor;display:flex;align-items:center;justify-content:center;font-size:16px}
+.cl button small{display:block;font-weight:400;font-size:12px;opacity:.75}
+.cl button:disabled{opacity:.6}
+.go{display:block;width:100%;max-width:480px;margin:10px auto 0;padding:16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font:700 18px system-ui,sans-serif;cursor:pointer}
+.cnt{font-size:15px;opacity:.9;margin:2px 0 4px}
 a{color:#fff;opacity:.85;display:inline-block;margin-top:28px;font-size:15px}
 </style></head><body><div id="c"><div class="tick">…</div><div class="status" style="font-size:40px">Updating</div></div>
 <script>
@@ -43,9 +51,31 @@ function getGps(){return new Promise(function(res){
   if(!navigator.geolocation)return res(null);
   navigator.geolocation.getCurrentPosition(function(p){res({lat:p.coords.latitude,lon:p.coords.longitude,acc:Math.round(p.coords.accuracy)})},function(){res(null)},{enableHighAccuracy:true,timeout:7000,maximumAge:30000});
 })}
-post({}).then(function(j){
-  if(j.ok&&j.needGps){c.querySelector('.status').textContent='Getting location…';return getGps().then(function(g){return post(g?{gps:g}:{noGps:true})}).then(finish)}
-  finish(j);
-}).catch(function(){show('#991b1b','✕',id,'','','No connection','Check signal and scan again')});
+function api(p,o){o=o||{};o.headers={'content-type':'application/json','x-key':k};return fetch(p,o).then(function(r){return r.json().then(function(j){j._s=r.status;return j})})}
+function fmt(w){if(!w||!w.at)return w?'done earlier':'';var d=new Date(w.at);return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+function checklist(u){
+  document.body.style.background=u.status==='built'?'#0f766e':'#334155';c.innerHTML='';
+  c.appendChild(mk('id',u.id));if(u.name)c.appendChild(mk('name',u.name));
+  var n=u.items.filter(function(i){return u.work[i.key]}).length;
+  c.appendChild(mk('state',u.label));c.appendChild(mk('cnt',n+' of '+u.items.length+' workstreams done'));
+  var box=document.createElement('div');box.className='cl';
+  u.items.forEach(function(it,i){var w=u.work[it.key],b=document.createElement('button');b.className=w?'on':'';
+    var x=document.createElement('span');x.className='bx';x.textContent=w?'\u2713':'';b.appendChild(x);
+    var t=document.createElement('span');t.textContent=(i+1)+'. '+it.label;var sm=document.createElement('small');sm.textContent=w?fmt(w):'Tap when complete';t.appendChild(sm);b.appendChild(t);
+    b.onclick=function(){b.disabled=true;api('/api/work/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify({key:it.key,done:!w})}).then(function(j){if(!j.ok){b.disabled=false;alert(j.msg||'Not saved');return}u.work=j.work;u.status=j.status;u.label=j.label;checklist(u)}).catch(function(){b.disabled=false;alert('No connection')})};
+    box.appendChild(b)});
+  c.appendChild(box);
+  if(u.status==='built'){var g=document.createElement('button');g.className='go';g.textContent='Send for delivery';g.onclick=function(){g.disabled=true;post({}).then(finish).catch(function(){g.disabled=false})};c.appendChild(g)}
+  var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
+function advance(){
+  post({}).then(function(j){
+    if(j.ok&&j.needGps){c.querySelector('.status').textContent='Getting location\u2026';return getGps().then(function(g){return post(g?{gps:g}:{noGps:true})}).then(finish)}
+    finish(j);
+  }).catch(function(){show('#991b1b','\u2715',id,'','','No connection','Check signal and scan again')});
+}
+api('/api/unit/'+encodeURIComponent(id)).then(function(u){
+  if(!u.ok){finish(u);return}
+  if(u.status==='not_started'||u.status==='started'||u.status==='built')checklist(u);else advance();
+}).catch(function(){show('#991b1b','\u2715',id,'','','No connection','Check signal and scan again')});
 })();
 </script></body></html>
