@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Plantroom Scan",
+    "slug": "plantroom-scan",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.plantroomtracker.scan",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.plantroomtracker.scan"
+    },
+    "plugins": [
+      ["react-native-nfc-manager", { "nfcPermission": "Scan plantroom and material tags" }]
+    ]
+  }
+}
