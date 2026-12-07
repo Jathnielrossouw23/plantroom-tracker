@@ -321,6 +321,19 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
 .wkey{display:inline-flex;align-items:center;gap:5px;font:600 12px system-ui}
 .wkey i{display:inline-block;width:11px;height:11px;border:1px solid #0f172a}
 
+#ovw{position:absolute;right:12px;bottom:58px;z-index:2;color:var(--ink);background:transparent;pointer-events:none;text-shadow:0 0 3px #fff,0 0 6px #fff;font-size:11px;text-align:right}
+#ovw .ovt{pointer-events:auto;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:0 2px;text-shadow:inherit;opacity:.8}
+#ovw .ovr{display:flex;gap:10px;align-items:flex-end;justify-content:flex-end}
+#ovw .ovc{pointer-events:auto;text-align:center;width:84px}
+#ovw .ovc svg{display:block;margin:0 auto;overflow:visible}
+#ovw .ovs{font-size:10px;line-height:1.15;opacity:.85}
+#ovw .ovb{width:78px;text-align:left}
+#ovw .ovbr{height:4px;margin:3px 0;background:rgba(100,116,139,.3);border-radius:2px;overflow:hidden;pointer-events:auto}
+#ovw .ovbr i{display:block;height:100%;background:#0d9488}
+#ovw .ovk{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:3px;max-width:300px;margin-left:auto}
+#ovw .ovk i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px}
+@media(max-width:700px){#ovw{bottom:60px;right:6px}#ovw .ovb{display:none}}
+
 </style>
 </head>
 <body>
@@ -333,6 +346,7 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
         <button id="tLabels" aria-pressed="false">Labels</button>
         <button id="tZone" aria-pressed="true">Build area</button>
         <button id="tDim" aria-pressed="true" title="Dim the warehouse steel and walls so the plantrooms stand out">Dim building</button>
+        <button id="tOvw" aria-pressed="true" title="Floating overview charts on the 3D view">Overview charts</button>
         <button id="tAct" aria-pressed="true" title="Forklifts moving between the plantrooms and people on the walkways">Activity</button>
         <button id="tCrane" aria-pressed="false" title="Crane zones, planned dates and exit routes">Crane routes</button>
         <button id="tEdit" class="adm" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
@@ -362,6 +376,7 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
       <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
+    <div id="ovw" aria-label="Overview"></div>
     <div class="legend" id="legend3d">
       <span><i class="dot" style="background:var(--ns)"></i>Received (plan)</span>
       <span><i class="dot" style="background:var(--wh)"></i>Started (locked)</span>
@@ -1024,6 +1039,33 @@ const layers={roof:[],walls:[]};
 let modelScene=null,modelTok=0;
 /* dim the warehouse model (steel, walls, roof lines) so the plantrooms, forklifts and people stand out */
 let dimOn=true;try{if(localStorage.getItem('7ew-dim')==='0')dimOn=false}catch(e){}
+/* floating overview: small transparent donuts and bars over the 3D view */
+let ovwOn=true,ovwOpen=true;try{ovwOn=localStorage.getItem('7ew-ovw')!=='0';ovwOpen=localStorage.getItem('7ew-ovwo')!=='0'}catch(e){}
+function ovwDonut(parts,tot,ctr,sub){
+  const R=26,r=17,C=32;let a0=-Math.PI/2,h='';
+  if(!tot)h+='<circle cx="'+C+'" cy="'+C+'" r="'+((R+r)/2)+'" fill="none" stroke="rgba(100,116,139,.35)" stroke-width="'+(R-r)+'"/>';
+  parts.forEach(p=>{if(!p.v)return;const f=p.v/tot,a1=a0+f*Math.PI*2-(f>=1?0.0001:0);
+    const x=(rr,a)=>(C+rr*Math.cos(a)).toFixed(2),y=(rr,a)=>(C+rr*Math.sin(a)).toFixed(2),big=f>0.5?1:0;
+    h+='<path d="M'+x(R,a0)+' '+y(R,a0)+' A'+R+' '+R+' 0 '+big+' 1 '+x(R,a1)+' '+y(R,a1)+' L'+x(r,a1)+' '+y(r,a1)+' A'+r+' '+r+' 0 '+big+' 0 '+x(r,a0)+' '+y(r,a0)+'Z" fill="'+p.c+'" fill-opacity=".9"><title>'+p.n+': '+p.t+'</title></path>';a0=a1});
+  return '<svg viewBox="0 0 64 64" width="64" height="64">'+h+'<text x="32" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">'+ctr+'</text></svg><div class="ovs">'+sub+'</div>'}
+function paintOvw(){
+  const box=document.getElementById('ovw');if(!box)return;
+  box.style.display=(ovwOn&&tab==='3d')?'':'none';if(!ovwOn||tab!=='3d')return;
+  const list=[...units.values()],hex=n=>'#'+n.toString(16).padStart(6,'0');
+  const keys=Object.keys(STATUS),cnt=keys.map(k=>list.filter(u=>(LEGACY[u.status]||u.status)===k).length);
+  const stP=keys.map((k,i)=>({n:STATUS[k].label,v:cnt[i],c:hex(STATUS[k].color),t:cnt[i]}));
+  const used=list.filter(inWh).reduce((a,u)=>a+(+u.len||0)*(+u.wid||0),0);
+  let usable=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN));OBST.forEach(o=>{usable-=Math.max(0,(o[1]-o[0])*(o[3]-o[2]))});usable=Math.max(1,usable);
+  const pct=Math.min(100,Math.round(used/usable*100));
+  const spP=[{n:'In use',v:Math.min(used,usable),c:pct>85?'#dc2626':pct>65?'#f59e0b':'#1e5aa8',t:Math.round(used)+' m²'},{n:'Free',v:Math.max(0,usable-used),c:'rgba(100,116,139,.35)',t:Math.round(Math.max(0,usable-used))+' m²'}];
+  const wh=list.filter(inWh),bars=WORKSTREAMS.map(x=>({l:x[1],n:wh.filter(u=>workOf(u)[x[0]]).length}));
+  let h='<button class="ovt" id="ovwT" aria-label="Show or hide overview charts" title="Show or hide">'+(ovwOpen?'&#9662;':'&#9656; Overview')+'</button>';
+  if(ovwOpen){
+    h+='<div class="ovr"><div class="ovc">'+ovwDonut(stP,list.length,list.length,'Plantrooms by status')+'</div><div class="ovc">'+ovwDonut(spP,usable,pct+'%','Warehouse space used')+'</div>';
+    h+='<div class="ovb"><div class="ovs">In warehouse: steps done</div>'+bars.map(b=>'<div class="ovbr" title="'+b.l+': '+b.n+' of '+wh.length+'"><i style="width:'+(wh.length?Math.round(b.n/wh.length*100):0)+'%"></i></div>').join('')+'</div></div>';
+    h+='<div class="ovk">'+stP.filter(p=>p.v).map(p=>'<span><i style="background:'+p.c+'"></i>'+p.n+' '+p.v+'</span>').join('')+'</div>'}
+  box.innerHTML=h;document.getElementById('ovwT').onclick=()=>{ovwOpen=!ovwOpen;try{localStorage.setItem('7ew-ovwo',ovwOpen?'1':'0')}catch(e){}paintOvw()}
+}
 function dimModel(){
   if(!modelScene)return;
   try{modelScene.traverse(o=>{
@@ -1503,7 +1545,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 
 /* ---------- tabs ---------- */
 function showTab(t){if(MOB&&t==='3d')t='cal';
-  tab=t;$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
+  tab=t;try{paintOvw()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('warn').classList.toggle('on',t==='warn');$('tWarn').setAttribute('aria-pressed',t==='warn');if(t==='warn')renderWarn();$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
@@ -2170,7 +2212,7 @@ function paintSeg(){
   $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
-function refresh(){try{warnBadge()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
+function refresh(){try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
   if(typeof paintLay==='function'){paintLay();if(craneOn)drawCranes()}if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
 function select(id,focus){
   selected=id;pendingStatus=null;refresh();
@@ -2747,6 +2789,7 @@ window.__actTick=function(dt){
   if(!ACT.G)return;
   ACT.fk.forEach(f=>actTickFk(f,dt));ACT.pp.forEach(p=>actTickPerson(p,dt));
 };
+$('tOvw').setAttribute('aria-pressed',ovwOn);$('tOvw').addEventListener('click',()=>{ovwOn=!ovwOn;$('tOvw').setAttribute('aria-pressed',ovwOn);try{localStorage.setItem('7ew-ovw',ovwOn?'1':'0')}catch(e){}paintOvw()});
 $('tDim').setAttribute('aria-pressed',dimOn);$('tDim').addEventListener('click',()=>{dimOn=!dimOn;$('tDim').setAttribute('aria-pressed',dimOn);try{localStorage.setItem('7ew-dim',dimOn?'1':'0')}catch(e){}dimModel()});
 $('tAct').setAttribute('aria-pressed',actOn);
 $('tAct').addEventListener('click',()=>{actOn=!actOn;$('tAct').setAttribute('aria-pressed',actOn);try{localStorage.setItem('7ew-act',actOn?'1':'0')}catch(e){}});
