@@ -1205,6 +1205,7 @@ function ensureView(u){
   unitGroup.add(g);
   v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,pipeF,pipeR,lagM,flashM,tankM,pheM,pheF,boxM,trayM,yelM,grnM,wrapM,wrapLogo,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
 }
+const shippedOff=u=>0;
 function sync3d(){
   if(typeof paintTl==='function')paintTl();
   const L=layout();let ti=0;
@@ -1213,6 +1214,10 @@ function sync3d(){
     const v=ensureView(u),st=STATUS[u.status];
     v.group.visible=viewT==null?(u.status!=='complete'&&u.status!=='on_site'):timeOn(u);
     v.mat.color.setHex(PANEL);v.dm[1].color.setHex(st.color);v.dm[3].color.setHex(st.color);decorate(v,u);
+    /* light tinge of the plantroom's key colour (same colour as the calendar, charts and warnings) */
+    {const kc=new THREE.Color(unitCol(u.id));v.mat.color.lerp(kc,0.38);v.dm[0].color.setHex(0x8e959c).lerp(kc,0.42);if(v.wrapM)v.wrapM.color.setHex(0xf3f6f9).lerp(kc,0.14);
+      if(!v.tint){v.tint=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.38,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1}));v.tint.rotation.x=-Math.PI/2;v.tint.renderOrder=2;v.group.add(v.tint)}
+      v.tint.material.color.copy(kc);v.tint.scale.set(u.len+0.7,u.wid+0.7,1);v.tint.position.set(shippedOff(u),0.04,0);v.tint.visible=u.status!=='shipped'}
     v.mat.opacity=st.opacity;v.mat.depthWrite=st.opacity>=1;
     const shipped=u.status==='shipped';
     v.truck.visible=shipped;
