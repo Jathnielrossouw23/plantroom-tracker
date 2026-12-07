@@ -147,6 +147,7 @@ app.post('/api/work/:id',guard,async(req,res)=>{
     const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,from=statusOf(u),now=new Date().toISOString(),by=String((req.body||{}).by||'phone scan').slice(0,40);
+    if(done&&from==='not_started'&&by==='dashboard')return res.status(409).json({ok:false,msg:'Scan the plantroom into place before ticking steps'});
     const work=Object.assign({},workOf(u));
     if(done)work[key]={at:now,by};else{delete work[key]}
     const n=WORK.filter(w=>work[w[0]]).length;

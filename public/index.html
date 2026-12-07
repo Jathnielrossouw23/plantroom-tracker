@@ -2139,10 +2139,13 @@ function renderWork(u){
   const box=$('dWork');box.textContent='';const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length;
   box.appendChild(el('div','wkh','Workstreams · '+n+' of 8 done'));
   const pre=['not_started','started','built'].includes(LEGACY[u.status]||u.status);
+  const locked=(LEGACY[u.status]||u.status)==='not_started'&&!n;
   WORKSTREAMS.forEach((x,i)=>{const r=el('button','wkr'+(w[x[0]]?' on':''));r.type='button';
     r.appendChild(el('span','bx',w[x[0]]?'✓':''));r.appendChild(el('span','tx',(i+1)+'. '+x[1]));
     r.appendChild(el('span','dt2',w[x[0]]?(w[x[0]].at?fmtT(w[x[0]].at):'done earlier'):''));
-    r.addEventListener('click',()=>{r.disabled=true;setWork(u,x[0],!w[x[0]])});box.appendChild(r)});
+    if(locked){r.disabled=true;r.title='Scan the plantroom into place first'}
+    else r.addEventListener('click',()=>{r.disabled=true;setWork(u,x[0],!w[x[0]])});box.appendChild(r)});
+  if(locked)box.insertBefore(el('div','muted','Not started – scan the plantroom into place before any steps can be ticked.'),box.children[1]);
 }
 function renderHist(u){
   const box=$('dHist');box.textContent='';
