@@ -346,6 +346,7 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
       <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
       <button id="tCap" class="ico" title="Capacity and reports" aria-label="Capacity and reports" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M4 20V4M4 20h16"/><rect x="7" y="12" width="3" height="8"/><rect x="12" y="8" width="3" height="12"/><rect x="17" y="5" width="3" height="15"/></svg></button>
       <button id="tMat" class="ico" title="Materials" aria-label="Materials" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M3 8l9-4 9 4v8l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v8"/></svg></button>
+      <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
     <div class="legend" id="legend3d">
@@ -1442,6 +1443,7 @@ $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 $('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
 $('nfcCopy').addEventListener('click',()=>{const i=$('nfcUrl');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{$('nfcCopy').textContent='Copied'},()=>{try{document.execCommand('copy');$('nfcCopy').textContent='Copied'}catch(e){}});setTimeout(()=>{$('nfcCopy').textContent='Copy'},1500)});
+$('tNfc').addEventListener('click',()=>window.open('/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''),'_blank'));
 $('tMat').addEventListener('click',()=>{picker=null;showTab('mat')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
@@ -2042,6 +2044,7 @@ function renderDetail(){
   $('dLen').value=u.len;$('dWid').value=u.wid;
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
+  if(MOB){const d=$('detail');if(d&&!d.classList.contains('hide'))setTimeout(()=>d.scrollIntoView({block:'start'}),50)}
   $('nfcUrl').value=location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):'');
   try{const q=qrcode(0,'M');q.addData(location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}
   renderWork(u);renderHist(u);
