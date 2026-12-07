@@ -109,16 +109,32 @@ function tapShow(j,u){
   c.appendChild(ub);
   var m=document.createElement('a');m.href='#';m.textContent='Wrong step? Choose it myself';m.onclick=function(ev){ev.preventDefault();api('/api/unit/'+encodeURIComponent(id)).then(checklist)};c.appendChild(m);c.appendChild(document.createElement('br'));
   var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
+var NXT={built:'Sent for delivery',shipped:'On site',on_site:'In place'};
+function estLine(u){if(!u.est||!u.est.date)return null;var d=new Date(u.est.date+'T12:00:00');return 'Estimated delivery: '+d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+' ('+u.est.basis+')'}
+function confirmAdvance(u){
+  var nx=NXT[u.status];
+  if(!nx){advance();return}
+  document.body.style.background=u.status==='built'?'#0f766e':'#334155';c.innerHTML='';
+  c.appendChild(mk('id',u.id));if(u.name)c.appendChild(mk('name',u.name));
+  c.appendChild(mk('state',u.label));
+  c.appendChild(mk('status','Next: '+nx));
+  var e=estLine(u);if(e)c.appendChild(mk('cnt',e));
+  if(u.dest&&u.status==='built')c.appendChild(mk('cnt','Going to: '+u.dest));
+  var cb=document.createElement('button');cb.className='go';cb.textContent='Confirm: '+nx;
+  cb.onclick=function(){cb.disabled=true;advance()};c.appendChild(cb);
+  var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
 function confirmStep(u){
   var pend=u.items.filter(function(i){return !u.work[i.key]});
-  if(!pend.length){tap();return}
+  if(!pend.length){confirmAdvance(u);return}
   var n=u.items.length-pend.length,it=pend[0];
   document.body.style.background='#334155';c.innerHTML='';
   c.appendChild(mk('id',u.id));if(u.name)c.appendChild(mk('name',u.name));
   c.appendChild(mk('state',u.status==='not_started'?'Received - not started yet':u.label));
+  if(u.status==='not_started')c.appendChild(mk('cnt','Confirming this logs it as received into the warehouse and starts step 1'));
   c.appendChild(mk('cnt','Step '+(n+1)+' of '+u.items.length));
   c.appendChild(mk('status',it.label));
-  var cb=document.createElement('button');cb.className='go';cb.textContent='Confirm: '+(u.status==='not_started'?'start and ':'')+'step complete';
+  var e0=estLine(u);if(e0)c.appendChild(mk('cnt',e0));
+  var cb=document.createElement('button');cb.className='go';cb.textContent=u.status==='not_started'?'Confirm received and start step 1':'Confirm step complete';
   cb.onclick=function(){cb.disabled=true;tap(it.key)};c.appendChild(cb);
   var m=document.createElement('a');m.href='#';m.textContent='Wrong step? Choose it myself';m.onclick=function(ev){ev.preventDefault();checklist(u)};c.appendChild(m);c.appendChild(document.createElement('br'));
   var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
@@ -131,7 +147,7 @@ function tap(key){
 }
 api('/api/unit/'+encodeURIComponent(id)).then(function(u){
   if(!u.ok){finish(u);return}
-  if(u.status==='not_started'||u.status==='started'||u.status==='built')confirmStep(u);else advance();
+  if(u.status==='not_started'||u.status==='started')confirmStep(u);else confirmAdvance(u);
 }).catch(function(){show('#991b1b','\u2715',id,'','','No connection','Check signal and scan again')});
 })();
 </script></body></html>

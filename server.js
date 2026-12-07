@@ -133,11 +133,29 @@ const WORK=[['steel','Structural Steel & Base Frame'],['enclosure','Enclosure & 
 const normId=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
 const statusOf=u=>LEGACY[u.status]||(LABEL[u.status]?u.status:'not_started');
 const workOf=u=>{if(u.work)return u.work;const w={};if(['built','shipped','on_site','complete'].includes(statusOf(u)))WORK.forEach(([k])=>{w[k]={at:null,by:'earlier'}});return w};
+function looseDate(v){v=String(v||'').trim();if(!v)return null;let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return +new Date(m[0]);
+  m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,+m[2]-1,+m[1])}
+  const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};m=v.match(/^(\d{1,2})[ \-]([A-Za-z]{3})[a-z]*[ \-](\d{2,4})$/);
+  if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,MON[m[2].toLowerCase()],+m[1])}return null}
+// estimated delivery: programme despatch date, else the planned finish of the plantroom
+async function estDelivery(u){
+  const r=await pool.query("select data from docs where col='programme'");
+  const ps=r.rows.map(x=>x.data).filter(d=>d&&d.kind==='project');
+  let p=null;
+  if(u.project)p=ps.find(x=>x.id===u.project)||ps.find(x=>x.title===u.project)||null;
+  if(!p){const key=((u.name||'')+' '+(u.job||'')).toLowerCase();p=ps.find(x=>x.title&&key.includes(x.title.toLowerCase().trim()))||null}
+  const desp=p&&p.asm?looseDate(p.asm.despatch):null;
+  if(desp)return {date:new Date(desp).toISOString().slice(0,10),basis:'planned despatch'};
+  if(u.plan&&u.plan.to){const d=+new Date(u.plan.to);if(!isNaN(d))return {date:new Date(d).toISOString().slice(0,10),basis:'planned finish'}}
+  if(p&&p.runs&&p.runs.length){const run=p.runs.slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];const d=+new Date(run.to)+6*86400000;if(!isNaN(d))return {date:new Date(d).toISOString().slice(0,10),basis:'planned finish'}}
+  return null;
+}
 app.get('/api/unit/:id',guard,async(req,res)=>{
   try{const id=normId(req.params.id);const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,st=statusOf(u);
-    res.json({ok:true,id,name:u.name||'',status:st,label:LABEL[st],work:workOf(u),items:WORK.map(([key,label])=>({key,label}))});
+    let est=null;try{est=await estDelivery(u)}catch(e){}
+    res.json({ok:true,id,name:u.name||'',status:st,label:LABEL[st],work:workOf(u),items:WORK.map(([key,label])=>({key,label})),est,dest:u.dest&&u.dest.name||''});
   }catch(e){res.status(500).json({ok:false,msg:'Server error'})}
 });
 app.post('/api/work/:id',guard,async(req,res)=>{
