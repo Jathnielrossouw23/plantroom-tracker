@@ -301,6 +301,16 @@ body:not(.admin) .calplan .h{display:none}
 #matQr{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:50;display:none;align-items:center;justify-content:center}
 .mqb{background:#fff;padding:18px;border:2px solid #0f172a;text-align:center;max-width:340px}
 
+#capTip{position:fixed;z-index:60;display:none;background:#0f172a;color:#fff;padding:8px 10px;font-size:12px;line-height:1.5;max-width:340px;pointer-events:none;border:1px solid #475569}
+#capTip i{display:inline-block;width:9px;height:9px;margin-right:6px}#capTip hr{border:0;border-top:1px solid #475569;margin:5px 0}
+.capdrill{display:none;border-top:2px solid #0f172a;margin-top:8px;padding-top:6px;font-size:13px;max-height:260px;overflow:auto}.capdrill ul{margin:4px 0 0;padding-left:18px}
+.capsel{margin:0 0 6px;padding:5px;border:1px solid #475569;border-radius:0;font:inherit;background:#fff}
+.capdl{position:static !important;float:right;margin:0 0 4px 8px}.capcard::after{content:"";display:block;clear:both}
+
+.nfcb input{flex:1;min-width:0;padding:6px;border:1px solid #475569;border-radius:0;font:12px monospace}
+body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob #lay,body.mob #tSet,body.mob #setMenu,body.mob #loading{display:none!important}
+@media (max-width:820px){#stage{height:56vh}}
+
 </style>
 </head>
 <body>
@@ -361,7 +371,7 @@ body:not(.admin) .calplan .h{display:none}
       <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button><button class="btn sm" id="capAll" type="button">All charts PNG</button></div>
       <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="1600" height="1130"></canvas></div><div id="capCharts"></div></div></div>
     <div id="mat"><div class="caphd"><b>Materials</b><span id="matInfo" style="opacity:.7"></span>
-      <button class="btn sm adm" id="matNew" type="button">Add item</button><button class="btn sm adm" id="matSeed" type="button" style="display:none">Load default list</button><button class="btn sm" id="matPng" type="button">PNG</button></div>
+      <button class="btn sm adm" id="matNew" type="button">Add item</button><button class="btn sm adm" id="matSeed" type="button" style="display:none">Load default list</button><button class="btn sm" id="matPng" type="button">PNG</button><a class="btn sm adm" id="matNfc" href="/nfc.html" target="_blank" style="text-decoration:none">Write NFC tags</a></div>
       <div id="matBody"><div id="matLow" class="capcard"></div><div id="matList" class="capcard"></div><div id="matUse" class="capcard"></div></div></div>
     <div class="map" id="map">
       <svg id="svg"></svg>
@@ -408,6 +418,7 @@ body:not(.admin) .calplan .h{display:none}
           <div id="dName"></div>
           <div id="dLoc" class="muted"></div>
           <div class="muted" style="font-size:12px;margin-top:6px">Scan the QR code or tap the NFC tag to tick off workstreams.<span id="dCode" style="display:none"></span></div>
+          <div class="nfcb"><div style="font-size:12px;font-weight:600;margin-top:8px">NFC tag: write this as a URL / Link record</div><div style="display:flex;gap:6px;margin-top:4px"><input id="nfcUrl" readonly onclick="this.select()"><button class="btn sm" id="nfcCopy" type="button">Copy</button></div></div>
         </div>
       </div>
       <div id="dWork"></div>
@@ -960,6 +971,7 @@ const layers={roof:[],walls:[]};
 let modelScene=null,modelTok=0;
 function loadModel(site){
   const tok=++modelTok;
+  if(MOB){$('loading').classList.add('hide');return}
   if(modelScene){scene.remove(modelScene);modelScene.traverse(o=>{if(o.geometry)o.geometry.dispose()});modelScene=null}
   layers.roof=[];layers.walls=[];
   $('loading').textContent='Loading '+site.tab+' model…';$('loading').classList.remove('hide');
@@ -1178,7 +1190,7 @@ function sync3d(){
   });
   views.forEach((v,id)=>{const on=id===selected;v.mat.emissive.setHex(on?0x4455aa:0x000000);v.edges.material.color.setHex(on?0x1d4ed8:0x0b1220)});
 }
-let labelsOn=false,hoverId=null,focusT=null,homePlaced=false,tab='3d';
+var MOB=matchMedia('(max-width:820px)').matches;let labelsOn=false,hoverId=null,focusT=null,homePlaced=false,tab='3d';
 let lastT=performance.now();
 function tick(){
   requestAnimationFrame(tick);
@@ -1414,7 +1426,7 @@ toggle($('tZone'),on=>{zoneGroup.visible=on});
 $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null});
 
 /* ---------- tabs ---------- */
-function showTab(t){
+function showTab(t){if(MOB&&t==='3d')t='cal';
   tab=t;$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
@@ -1425,9 +1437,11 @@ function showTab(t){
   if(t==='3d'&&!placing&&!picker)banner('');
 }
 $('t3d').addEventListener('click',()=>{picker=null;showTab('3d')});
+if(MOB){document.body.classList.add('mob');setTimeout(()=>showTab('cal'),0)}
 $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 $('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
+$('nfcCopy').addEventListener('click',()=>{const i=$('nfcUrl');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{$('nfcCopy').textContent='Copied'},()=>{try{document.execCommand('copy');$('nfcCopy').textContent='Copied'}catch(e){}});setTimeout(()=>{$('nfcCopy').textContent='Copy'},1500)});
 $('tMat').addEventListener('click',()=>{picker=null;showTab('mat')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
@@ -1480,26 +1494,71 @@ function capWeeks(){const w0=wkStart(Date.now())-4*WEEK,a=[];for(let i=0;i<44;i+
 function capIn(t0,t1){return [...units.values()].filter(u=>{const p=planOf(u);return !p.dflt&&p.p0<t1&&p.p1>t0})}
 function weekLab(t){const d=new Date(t);return String(Math.ceil((((d-new Date(Date.UTC(d.getUTCFullYear(),0,1)))/DAY)+new Date(Date.UTC(d.getUTCFullYear(),0,1)).getUTCDay()+1)/7))}
 function drawChart(cv,o){
-  const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.fillStyle='#fff';c.fillRect(0,0,W,H);
-  c.fillStyle='#0f172a';c.font='bold 20px Inter,Arial,sans-serif';c.textBaseline='alphabetic';c.fillText(o.title,16,28);
-  c.font='12px Inter,Arial,sans-serif';let lx=W-16;[...o.series].reverse().forEach(sr=>{if(!sr.name)return;const tw=c.measureText(sr.name).width;lx-=tw;c.fillStyle='#334155';c.fillText(sr.name,lx,26);lx-=16;c.fillStyle=sr.color;c.fillRect(lx,16,11,11);lx-=18});
-  const L=64,R=16,T=48,B=o.rot?84:54,pw=W-L-R,ph=H-T-B,n=o.labels.length||1;
-  const all=o.series.flatMap(sr=>sr.v),stk=o.stacked?o.labels.map((_,i)=>o.series.reduce((a,sr)=>a+Math.max(0,sr.v[i]||0),0)):all;
-  let mx=o.ymax||Math.max(1,...stk,...(o.ref?[o.ref]:[]))*1.1,mn=o.ymin!=null?o.ymin:Math.min(0,...all);
-  const Y=v=>T+ph-(v-mn)/(mx-mn)*ph,step=niceStep((mx-mn)/5);
+  cv._o=o;const hid=cv._hide||(cv._hide=new Set()),hk=cv._hideKey||(cv._hideKey=new Set()),hov=cv._hov||null;
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.fillStyle='#fff';c.fillRect(0,0,W,H);c.textBaseline='alphabetic';c.textAlign='left';
+  c.fillStyle='#0f172a';c.font='bold 20px Inter,Arial,sans-serif';c.fillText(o.title,16,28);
+  if(o.note){c.font='13px Inter,Arial,sans-serif';c.fillStyle='#b45309';c.textAlign='right';c.fillText(o.note,W-16,28);c.textAlign='left'}
+  // legend (wraps; each key is clickable)
+  const items=[];o.series.forEach((sr,k)=>{if(sr.name)items.push({name:sr.name,color:sr.color,k,off:hid.has(k)})});
+  (o.keys||[]).forEach((ky,j)=>items.push({name:ky.name,color:ky.color,key:j,off:hk.has(j)}));
+  if(o.ref)items.push({name:o.refName||'Limit',color:'#dc2626',dash:1,fixed:1});if(o.mark!=null)items.push({name:'Now',color:'#eab308',dot:1,fixed:1});
+  c.font='12px Inter,Arial,sans-serif';cv._leg=[];let lx=16,ly=50;
+  items.forEach(it=>{const tw=c.measureText(it.name).width,w=tw+30;if(lx+w>W-16){lx=16;ly+=20}
+    c.globalAlpha=it.off?0.35:1;c.fillStyle=it.color;if(it.dash){c.fillRect(lx,ly-6,14,2)}else if(it.dot){c.beginPath();c.arc(lx+6,ly-4,5,0,7);c.fill()}else c.fillRect(lx,ly-10,12,12);
+    c.fillStyle='#334155';c.fillText(it.name,lx+18,ly);if(it.off){c.fillRect(lx+18,ly-4,tw,1)}c.globalAlpha=1;
+    if(!it.fixed)cv._leg.push({x:lx,y:ly-13,w:w,h:18,k:it.k,key:it.key});lx+=w+8});
+  const L=64,R=16,T=ly+18,B=o.rot?84:54,pw=W-L-R,ph=H-T-B,n=o.labels.length||1;
+  const vis=o.series.map((s,k)=>!hid.has(k));
+  const keep=(sr,v,i)=>{if(!hk.size||!o.keys)return true;const j=o.keys.findIndex(ky=>ky.match(v,i));return j<0||!hk.has(j)};
+  const val=(sr,k,i)=>{const v=sr.v[i]||0;return vis[k]&&keep(sr,v,i)?v:0};
+  const vals=o.series.flatMap((sr,k)=>o.labels.map((_,i)=>val(sr,k,i))),stk=o.stacked?o.labels.map((_,i)=>o.series.reduce((a,sr,k)=>a+Math.max(0,val(sr,k,i)),0)):vals;
+  const mx=o.ymax||Math.max(1,...stk,...(o.ref?[o.ref]:[]))*1.12,mn=o.ymin!=null?o.ymin:Math.min(0,...vals);
+  const Y=v=>T+ph-(v-mn)/(mx-mn)*ph,step=niceStep((mx-mn)/5);cv._geo={L,T,pw,ph,n,bw:pw/n};
   c.strokeStyle='#e2e8f0';c.fillStyle='#64748b';c.textAlign='right';c.font='12px Inter,Arial,sans-serif';
   for(let v=Math.ceil(mn/step)*step;v<=mx+1e-9;v+=step){c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-R,Y(v));c.stroke();c.fillText(v+(o.unit||''),L-8,Y(v)+4)}
   c.textAlign='left';c.fillStyle='#64748b';if(o.ylab){c.save();c.translate(14,T+ph/2);c.rotate(-Math.PI/2);c.textAlign='center';c.fillText(o.ylab,0,0);c.restore()}
-  const bw=pw/n,g=o.series.length,inner=o.stacked?bw*0.72:bw*0.78/g;
-  o.labels.forEach((lb,i)=>{const x0=L+i*bw+bw*0.14;let acc=0;
-    o.series.forEach((sr,k)=>{const v=sr.v[i]||0;if(!v)return;const col=sr.cf?sr.cf(v,i):sr.color;c.fillStyle=col;
-      if(o.stacked){c.fillRect(x0,Y(acc+v),inner,Y(acc)-Y(acc+v));acc+=v}else{const x=x0+k*inner;c.fillRect(x,Math.min(Y(v),Y(0)),inner-1,Math.abs(Y(v)-Y(0)))}});
-    const every=o.rot?1:Math.ceil(n/26);if(i%every===0){c.fillStyle='#475569';c.font='11px Inter,Arial,sans-serif';
+  const bw=pw/n,nv=Math.max(1,vis.filter(Boolean).length),inner=o.stacked?bw*0.72:bw*0.78/nv;cv._segs=[];
+  if(hov&&hov.i!=null){c.fillStyle='rgba(37,99,235,.07)';c.fillRect(L+hov.i*bw,T,bw,ph)}
+  o.labels.forEach((lb,i)=>{const x0=L+i*bw+bw*0.14;let acc=0,ki=0;
+    o.series.forEach((sr,k)=>{if(!vis[k])return;const v=val(sr,k,i);if(!v){ki++;return}const col=sr.cf?sr.cf(v,i):sr.color;let x,y,w,h;
+      if(o.stacked){x=x0;w=inner;y=Y(acc+v);h=Y(acc)-Y(acc+v);acc+=v}else{x=x0+ki*inner;w=inner-1;y=Math.min(Y(v),Y(0));h=Math.abs(Y(v)-Y(0));ki++}
+      c.fillStyle=col;c.fillRect(x,y,w,h);if(o.stacked&&h>2){c.strokeStyle='#fff';c.lineWidth=1;c.strokeRect(x,y,w,h)}
+      if(hov&&hov.i===i&&(hov.k===k||hov.k==null)){c.strokeStyle='#0f172a';c.lineWidth=2;c.strokeRect(x,y,w,h);c.lineWidth=1}
+      cv._segs.push({i,k,x,y,w,h})});
+    if(n<=16&&!o.rot){c.fillStyle='#0f172a';c.font='bold 12px Inter,Arial,sans-serif';c.textAlign='center';
+      if(o.stacked){if(stk[i])c.fillText(Math.round(stk[i]*10)/10+(o.unit||''),x0+inner/2,Y(stk[i])-5)}
+      else{let q=0;o.series.forEach((sr,k)=>{if(!vis[k])return;const v=val(sr,k,i);if(v)c.fillText(Math.round(v*10)/10,x0+q*inner+inner/2,Y(Math.max(0,v))-5);q++})}}
+    const every=o.rot?1:Math.ceil(n/26);if(i%every===0){c.fillStyle=hov&&hov.i===i?'#0f172a':'#475569';c.font='11px Inter,Arial,sans-serif';
       if(o.rot){c.save();c.translate(L+i*bw+bw/2,T+ph+14);c.rotate(-Math.PI/3);c.textAlign='right';c.fillText(lb,0,0);c.restore()}else{c.textAlign='center';c.fillText(lb,L+i*bw+bw/2,T+ph+16)}}});
   if(o.ref){c.setLineDash([6,4]);c.strokeStyle='#dc2626';c.beginPath();c.moveTo(L,Y(o.ref));c.lineTo(W-R,Y(o.ref));c.stroke();c.setLineDash([])}
   if(mn<0){c.strokeStyle='#475569';c.beginPath();c.moveTo(L,Y(0));c.lineTo(W-R,Y(0));c.stroke()}
-  if(o.mark!=null){const x=L+o.mark*bw+bw/2;c.setLineDash([3,3]);c.strokeStyle='#ca8a04';c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();c.setLineDash([]);c.fillStyle='#eab308';c.beginPath();c.arc(x,T-6,5,0,7);c.fill();c.fillStyle='#854d0e';c.textAlign='center';c.font='11px Inter,Arial,sans-serif';c.fillText('Now',x,T-14)}
+  if(o.mark!=null){const x=L+o.mark*bw+bw/2;c.setLineDash([3,3]);c.strokeStyle='#ca8a04';c.beginPath();c.moveTo(x,T);c.lineTo(x,T+ph);c.stroke();c.setLineDash([]);c.fillStyle='#eab308';c.beginPath();c.arc(x,T-6,5,0,7);c.fill()}
   if(o.sub){c.fillStyle='#64748b';c.textAlign='left';c.font='12px Inter,Arial,sans-serif';c.fillText(o.sub,16,H-10)}
+  c.textAlign='left';wireChart(cv);
+}
+// ---- interactivity: hover tooltip with breakdown, click a bar to pin the full list, click a key to hide/show
+function wireChart(cv){
+  if(cv._w)return;cv._w=1;
+  const pt=e=>{const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}};
+  const find=p=>{const o=cv._o,g=cv._geo;const lg=(cv._leg||[]).find(l=>p.x>=l.x&&p.x<=l.x+l.w&&p.y>=l.y&&p.y<=l.y+l.h);if(lg)return {leg:lg};
+    if(!g||p.x<g.L||p.x>g.L+g.pw||p.y<g.T||p.y>g.T+g.ph)return null;const i=Math.min(g.n-1,Math.floor((p.x-g.L)/g.bw));
+    const s=(cv._segs||[]).find(s=>s.i===i&&p.x>=s.x&&p.x<=s.x+s.w&&p.y>=s.y&&p.y<=s.y+s.h);return {i,k:s?s.k:null}};
+  const tip=()=>{let t=$('capTip');if(!t){t=document.createElement('div');t.id='capTip';document.body.appendChild(t)}return t};
+  cv.addEventListener('mousemove',e=>{const h=find(pt(e));cv.style.cursor=h?'pointer':'default';const T=tip();
+    if(!h||h.leg){T.style.display='none';if(cv._hov){cv._hov=null;drawChart(cv,cv._o)}return}
+    if(!cv._hov||cv._hov.i!==h.i||cv._hov.k!==h.k){cv._hov={i:h.i,k:h.k};drawChart(cv,cv._o)}
+    const o=cv._o,lines=o.det?o.det(h.i,h.k):[],hd=(o.full&&o.full[h.i])||o.labels[h.i];
+    let html='<b>'+mEsc(hd)+'</b>';
+    o.series.forEach((sr,k)=>{if(!sr.name||cv._hide.has(k))return;const v=sr.v[h.i]||0;html+='<div'+(h.k===k?' style="font-weight:700"':'')+'><i style="background:'+(sr.cf?sr.cf(v,h.i):sr.color)+'"></i>'+mEsc(sr.name)+': '+Math.round(v*10)/10+(o.unit||'')+'</div>'});
+    if(lines.length){html+='<hr>'+lines.slice(0,9).map(x=>'<div>'+mEsc(x)+'</div>').join('')+(lines.length>9?'<div style="opacity:.7">+'+(lines.length-9)+' more – click bar for full list</div>':'')}
+    else if(o.det)html+='<div style="opacity:.7">Nothing here</div>';
+    T.innerHTML=html;T.style.display='block';const w=T.offsetWidth,hh=T.offsetHeight;T.style.left=Math.min(innerWidth-w-8,e.clientX+14)+'px';T.style.top=Math.min(innerHeight-hh-8,e.clientY+14)+'px'});
+  cv.addEventListener('mouseleave',()=>{const T=tip();T.style.display='none';if(cv._hov){cv._hov=null;drawChart(cv,cv._o)}});
+  cv.addEventListener('click',e=>{const h=find(pt(e));if(!h)return;
+    if(h.leg){if(h.leg.key!=null){cv._hideKey.has(h.leg.key)?cv._hideKey.delete(h.leg.key):cv._hideKey.add(h.leg.key)}else{cv._hide.has(h.leg.k)?cv._hide.delete(h.leg.k):cv._hide.add(h.leg.k)}drawChart(cv,cv._o);return}
+    const o=cv._o,box=cv.parentNode.querySelector('.capdrill');if(!box||!o.det)return;const lines=o.det(h.i,h.k),hd=(o.full&&o.full[h.i])||o.labels[h.i],sr=h.k!=null?o.series[h.k]:null;
+    box.innerHTML='<b>'+mEsc(hd)+(sr&&sr.name?' · '+mEsc(sr.name):'')+'</b> <button class="btn sm" type="button">Close</button><ul>'+(lines.length?lines.map(x=>'<li>'+mEsc(x)+'</li>').join(''):'<li>Nothing here</li>')+'</ul>';
+    box.style.display='block';box.querySelector('button').onclick=()=>{box.style.display='none'}});
 }
 function niceStep(r){const p=Math.pow(10,Math.floor(Math.log10(Math.max(r,1e-9)))),f=r/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p}
 function capData(){
@@ -1508,32 +1567,62 @@ function capData(){
   return {A,wks,cur,wk,SD,now};
 }
 function drawAllCharts(){
-  const D=capData(),box=$('capCharts'),mk=(id,h)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=1600;cv.height=h||420;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>dlCanvas(cv,id));w.appendChild(b);w.appendChild(cv);box.appendChild(w)}return cv};
-  const lab=D.wks.map(weekLab),lab2=D.wks.map((w,i)=>weekLab(w)+(new Date(w).getUTCDate()<=7||i===0?'\n':''));
+  const D=capData(),box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=1600;cv.height=h||420;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
+  const fp=u=>u.id+' · '+capJob(u)+' · '+Math.round(capFoot(u))+' m²';
+  const lab=D.wks.map(weekLab),full=D.wks.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w));
   const pct=D.wk.map(x=>Math.round(x.area/D.A*100));
-  drawChart(mk('cvCapWeek'),{title:'Space capacity by week',labels:lab,series:[{name:'Within capacity',color:'#1e5aa8',v:pct.map(v=>Math.min(v,100))},{name:'Over capacity',color:'#ea6a2a',v:pct.map(v=>Math.max(0,v-100))}],stacked:true,unit:'%',ref:100,mark:D.cur,ymax:Math.max(130,...pct)+10,sub:'Planned footprint incl. '+ALLOW+' m allowance ÷ usable floor '+Math.round(D.A)+' m². Plantrooms with no plan dates are not counted. Week numbers shown.'});
-  const jobs=[...new Set([...units.values()].filter(u=>!planOf(u).dflt).map(capJob))].sort();
-  drawChart(mk('cvCapProj',460),{title:'Space capacity by project',labels:lab,series:jobs.map((j,i)=>({name:j.length>16?j.slice(0,15)+'…':j,color:capHue(i),v:D.wk.map(x=>Math.round(x.us.filter(u=>capJob(u)===j).reduce((a,u)=>a+capFoot(u),0)/D.A*100))})).slice(0,14),stacked:true,unit:'%',ref:100,mark:D.cur,sub:'Each colour is one project (job).'});
-  // output: workstreams ticked and plantrooms started/sent per week, last 12 weeks
-  const last=D.wks.slice(0,5).map(w=>w),ow=[];for(let i=-11;i<=0;i++)ow.push(wkStart(D.now)+i*WEEK);
+  let pk=0;pct.forEach((v,i)=>{if(v>pct[pk])pk=i});
+  drawChart(mk('cvCapWeek'),{title:'Space capacity by week',labels:lab,full,series:[{name:'Within capacity',color:'#1e5aa8',v:pct.map(v=>Math.min(v,100))},{name:'Over capacity',color:'#ea6a2a',v:pct.map(v=>Math.max(0,v-100))}],stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,ymax:Math.max(130,...pct)+10,
+    note:'Peak '+pct[pk]+'% in week '+lab[pk],det:(i)=>[Math.round(D.wk[i].area)+' m² of '+Math.round(D.A)+' m² usable ('+pct[i]+'%)'].concat(D.wk[i].us.slice().sort((a,b)=>capFoot(b)-capFoot(a)).map(u=>fp(u)+' ('+Math.round(capFoot(u)/D.A*100)+'%)')),
+    sub:'Planned footprint incl. '+ALLOW+' m allowance ÷ usable floor '+Math.round(D.A)+' m². Hover a week for the plantrooms in it; click a key to hide a series.'});
+  // by project / plantroom / status (selectable)
+  const sel=$('cvGrp')||(()=>{const s=document.createElement('select');s.id='cvGrp';s.className='capsel';[['job','Group by project'],['id','Group by plantroom'],['st','Group by status']].forEach(a=>s.appendChild(new Option(a[1],a[0])));s.addEventListener('input',()=>{const cv=$('cvCapProj');cv._hide.clear();drawAllCharts()});return s})();
+  const gm=sel.value||'job',gk={job:capJob,id:u=>u.id,st:u=>STATUS[LEGACY[u.status]||u.status].label}[gm];
+  const pl=[...units.values()].filter(u=>!planOf(u).dflt);
+  let keysAll=[...new Set(pl.map(gk))].map(g=>({g,peak:Math.max(0,...D.wk.map(x=>x.us.filter(u=>gk(u)===g).reduce((a,u)=>a+capFoot(u),0)))})).sort((a,b)=>b.peak-a.peak);
+  const top=keysAll.slice(0,14).map(x=>x.g),rest=keysAll.length>14;
+  const grp=top.map((g,i)=>({g,color:gm==='st'?'#'+STATUS[Object.keys(STATUS).find(k=>STATUS[k].label===g)||'started'].color.toString(16).padStart(6,'0'):capHue(i)}));if(rest)grp.push({g:'Other',color:'#94a3b8',other:1});
+  const inG=(u,x)=>x.other?!top.includes(gk(u)):gk(u)===x.g;
+  drawChart(mk('cvCapProj',500,sel),{title:'Space capacity – '+(gm==='job'?'by project':gm==='id'?'by plantroom':'by status'),labels:lab,full,series:grp.map(x=>({name:x.g.length>18?x.g.slice(0,17)+'…':x.g,color:x.color,v:D.wk.map(w=>Math.round(w.us.filter(u=>inG(u,x)).reduce((a,u)=>a+capFoot(u),0)/D.A*100))})),stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,
+    det:(i,k)=>{const a=D.wk[i].us.filter(u=>k==null||inG(u,grp[k])).sort((a,b)=>capFoot(b)-capFoot(a));return a.map(u=>fp(u)+' · '+(planOf(u).p0?fmtS(planOf(u).p0)+' → '+fmtS(planOf(u).p1):''))},
+    sub:'Each colour is one '+(gm==='job'?'project':gm==='id'?'plantroom':'status')+' (use the selector above to change). Hover for what is in a week, click a bar to pin the list.'});
+  // output: workstreams completed per week, stacked by workstream
+  const ow=[];for(let i=-11;i<=0;i++)ow.push(wkStart(D.now)+i*WEEK);
   const bucket=t=>{const k=Math.floor((wkStart(t)-ow[0])/WEEK);return k>=0&&k<ow.length?k:-1};
-  const ticks=ow.map(()=>0),st=ow.map(()=>0),sent=ow.map(()=>0);
-  units.forEach(u=>{const w=u.work||{};WORKSTREAMS.forEach(x=>{const r=w[x[0]];if(r&&r.at){const k=bucket(+new Date(r.at));if(k>=0)ticks[k]++}});
-    const d=D.SD.get(u.id)||{};if(d.started){const k=bucket(+d.started);if(k>=0)st[k]++}if(d.shipped){const k=bucket(+d.shipped);if(k>=0)sent[k]++}});
-  drawChart(mk('cvOut'),{title:'Output per week: workstreams completed',labels:ow.map(weekLab),series:[{name:'Workstreams ticked off',color:'#0d9488',v:ticks}],mark:ow.length-1,ylab:'workstreams',sub:'From phone / NFC / dashboard ticks (last 12 weeks).'});
-  drawChart(mk('cvFlow',380),{title:'Plantrooms started vs sent for delivery per week',labels:ow.map(weekLab),series:[{name:'Started',color:'#d97706',v:st},{name:'Sent for delivery',color:'#2563eb',v:sent}],mark:ow.length-1,ylab:'plantrooms',sub:'Last 12 weeks.'});
-  // progress by workstream
-  const act=[...units.values()].filter(u=>u.status!=='not_started');
-  drawChart(mk('cvStreams',380),{title:'Progress by workstream',labels:WORKSTREAMS.map(x=>x[1].split(' & ')[0].split(' ')[0]+(x[1].length>14?'…':'')),series:[{name:'Done (all plantrooms)',color:'#0d9488',v:WORKSTREAMS.map(x=>[...units.values()].filter(u=>workOf(u)[x[0]]).length)},{name:'Done, still in warehouse',color:'#d97706',v:WORKSTREAMS.map(x=>act.filter(u=>inWh(u)&&workOf(u)[x[0]]).length)}],ylab:'plantrooms',sub:WORKSTREAMS.map((x,i)=>(i+1)+' '+x[0]).join(' · ')});
+  const wsHue=['#1e5aa8','#0d9488','#7c3aed','#d97706','#dc2626','#0891b2','#65a30d','#db2777'];
+  const tk=WORKSTREAMS.map(()=>ow.map(()=>[])),st=ow.map(()=>[]),sent=ow.map(()=>[]);
+  units.forEach(u=>{const w=u.work||{};WORKSTREAMS.forEach((x,j)=>{const r=w[x[0]];if(r&&r.at){const k=bucket(+new Date(r.at));if(k>=0)tk[j][k].push(u.id+' · '+x[1])}});
+    const d=D.SD.get(u.id)||{};if(d.started){const k=bucket(+d.started);if(k>=0)st[k].push(u.id+' · '+capJob(u))}if(d.shipped){const k=bucket(+d.shipped);if(k>=0)sent[k].push(u.id+' · '+capJob(u))}});
+  const ofull=ow.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w)),tot=ow.map((_,i)=>tk.reduce((a,s)=>a+s[i].length,0));
+  drawChart(mk('cvOut',440),{title:'Output per week: workstreams completed',labels:ow.map(weekLab),full:ofull,series:WORKSTREAMS.map((x,j)=>({name:x[1].split(' & ')[0],color:wsHue[j%8],v:tk[j].map(a=>a.length)})),stacked:true,mark:ow.length-1,ylab:'workstreams ticked',
+    note:'Total '+tot.reduce((a,b)=>a+b,0)+' in 12 weeks · avg '+Math.round(tot.reduce((a,b)=>a+b,0)/12*10)/10+'/wk',
+    det:(i,k)=>(k==null?tk.flatMap(s=>s[i]):tk[k][i]),sub:'Each colour is a workstream ticked off by phone, NFC or the dashboard. Hover a week to see which plantrooms.'});
+  drawChart(mk('cvFlow',400),{title:'Plantrooms started vs sent for delivery per week',labels:ow.map(weekLab),full:ofull,series:[{name:'Started',color:'#d97706',v:st.map(a=>a.length)},{name:'Sent for delivery',color:'#2563eb',v:sent.map(a=>a.length)}],mark:ow.length-1,ylab:'plantrooms',
+    det:(i,k)=>k==null?st[i].map(x=>'Started: '+x).concat(sent[i].map(x=>'Sent: '+x)):(k===0?st[i]:sent[i]),sub:'If started stays above sent the warehouse is filling up; the reverse means it is emptying.'});
+  // progress by workstream: done in warehouse / done and sent / still to do
+  const inw=[...units.values()].filter(u=>inWh(u)),sentU=[...units.values()].filter(u=>u.status!=='not_started'&&!inWh(u));
+  const sw=WORKSTREAMS.map(x=>({dw:inw.filter(u=>workOf(u)[x[0]]),td:inw.filter(u=>!workOf(u)[x[0]]),sn:sentU.filter(u=>workOf(u)[x[0]])}));
+  const short=WORKSTREAMS.map(x=>x[1].split(' & ')[0].split(' (')[0]);
+  const worst=sw.reduce((a,s,j)=>s.td.length>sw[a].td.length?j:a,0);
+  drawChart(mk('cvStreams',440),{title:'Progress by workstream',labels:short,full:WORKSTREAMS.map(x=>x[1]),series:[{name:'Done · in warehouse',color:'#0d9488',v:sw.map(s=>s.dw.length)},{name:'Still to do · in warehouse',color:'#f59e0b',v:sw.map(s=>s.td.length)},{name:'Done · already sent',color:'#94a3b8',v:sw.map(s=>s.sn.length)}],stacked:true,ylab:'plantrooms',
+    note:inw.length?'Most still to do: '+short[worst]+' ('+sw[worst].td.length+')':'',
+    det:(i,k)=>k==null?sw[i].td.map(u=>'To do: '+u.id).concat(sw[i].dw.map(u=>'Done: '+u.id)):[sw[i].dw,sw[i].td,sw[i].sn][k].map(u=>u.id+' · '+capJob(u)),sub:'Amber = work still to do on plantrooms in the warehouse. Click a bar to list the plantrooms.'});
   // status mix
-  const keys=['not_started','started','built','shipped','on_site','complete'];
-  drawChart(mk('cvMix',340),{title:'Plantrooms by status',labels:keys.map(k=>STATUS[k].label),series:[{name:'',color:'#475569',v:keys.map(k=>[...units.values()].filter(u=>(LEGACY[u.status]||u.status)===k).length),cf:(v,i)=>'#'+STATUS[keys[i]].color.toString(16).padStart(6,'0')}],ylab:'plantrooms'});
-  // schedule health: days to planned finish for plantrooms in the warehouse
-  const wh=[...units.values()].filter(u=>inWh(u)).map(u=>({id:u.id,d:Math.round((planOf(u).p1-D.now)/DAY)})).sort((a,b)=>a.d-b.d);
-  drawChart(mk('cvLate',420),{title:'Schedule health: days to planned finish (in the warehouse)',labels:wh.map(x=>x.id),series:[{name:'Late (negative) / days left',color:'#16a34a',v:wh.map(x=>x.d),cf:v=>v<0?'#dc2626':v<7?'#f59e0b':'#16a34a'}],rot:true,ylab:'days',sub:'Red = past planned finish, amber = under a week left.'});
-  // build time: planned vs actual for plantrooms already sent
-  const done=[...units.values()].filter(u=>{const d=D.SD.get(u.id)||{};return d.started&&d.shipped&&!planOf(u).dflt}).map(u=>{const d=D.SD.get(u.id),p=planOf(u);return {id:u.id,plan:Math.round((p.p1-p.p0)/DAY),act:Math.max(0,Math.round((+d.shipped-+d.started)/DAY))}});
-  drawChart(mk('cvDwell',380),{title:'Time in the warehouse: planned vs actual (days)',labels:done.map(x=>x.id),series:[{name:'Planned',color:'#94a3b8',v:done.map(x=>x.plan)},{name:'Actual (started to sent)',color:'#2563eb',v:done.map(x=>x.act)}],rot:true,ylab:'days',sub:'Only plantrooms that have been started and sent.'});
+  const keys=['not_started','started','built','shipped','on_site','complete'],scol=k=>'#'+STATUS[k].color.toString(16).padStart(6,'0');
+  const byS=keys.map(k=>[...units.values()].filter(u=>(LEGACY[u.status]||u.status)===k));
+  drawChart(mk('cvMix',360),{title:'Plantrooms by status',labels:keys.map(k=>STATUS[k].label),series:[{name:'',color:'#475569',v:byS.map(a=>a.length),cf:(v,i)=>scol(keys[i])}],keys:keys.map((k,i)=>({name:STATUS[k].label,color:scol(k),match:(v,j)=>j===i})),ylab:'plantrooms',
+    det:i=>byS[i].map(u=>u.id+' · '+capJob(u)),sub:'Click a key to hide a status. Hover a bar for the plantrooms in it.'});
+  // schedule health
+  const wh=[...units.values()].filter(u=>inWh(u)).map(u=>({u,d:Math.round((planOf(u).p1-D.now)/DAY)})).sort((a,b)=>a.d-b.d);
+  const late=wh.filter(x=>x.d<0).length;
+  drawChart(mk('cvLate',460),{title:'Schedule health: days to planned finish (in the warehouse)',labels:wh.map(x=>x.u.id),series:[{name:'',color:'#16a34a',v:wh.map(x=>x.d),cf:v=>v<0?'#dc2626':v<7?'#f59e0b':'#16a34a'}],
+    keys:[{name:'Late (past planned finish)',color:'#dc2626',match:v=>v<0},{name:'Under 1 week left',color:'#f59e0b',match:v=>v>=0&&v<7},{name:'On track (1 week or more)',color:'#16a34a',match:v=>v>=7}],rot:true,ylab:'days',note:late?late+' late':'None late',
+    det:i=>{const x=wh[i],p=planOf(x.u),n=WORKSTREAMS.filter(w=>workOf(x.u)[w[0]]).length;return [capJob(x.u)+' · '+STATUS[LEGACY[x.u.status]||x.u.status].label,'Planned '+fmtS(p.p0)+' → '+fmtS(p.p1)+(p.dflt?' (default dates)':''),n+' of '+WORKSTREAMS.length+' workstreams done',x.d<0?(-x.d)+' days past planned finish':x.d+' days left']},sub:'Sorted most late first. Hover a bar for the plantroom’s dates and workstream progress.'});
+  // planned vs actual
+  const done=[...units.values()].filter(u=>{const d=D.SD.get(u.id)||{};return d.started&&d.shipped&&!planOf(u).dflt}).map(u=>{const d=D.SD.get(u.id),p=planOf(u);return {u,id:u.id,plan:Math.round((p.p1-p.p0)/DAY),act:Math.max(0,Math.round((+d.shipped-+d.started)/DAY)),d}});
+  const avgv=done.length?Math.round(done.reduce((a,x)=>a+x.act-x.plan,0)/done.length*10)/10:0;
+  drawChart(mk('cvDwell',400),{title:'Time in the warehouse: planned vs actual (days)',labels:done.map(x=>x.id),series:[{name:'Planned',color:'#94a3b8',v:done.map(x=>x.plan)},{name:'Actual (started to sent)',color:'#2563eb',v:done.map(x=>x.act)}],rot:true,ylab:'days',note:done.length?'Avg '+(avgv>0?'+':'')+avgv+' days vs plan':'',
+    det:i=>{const x=done[i];return [capJob(x.u),'Planned '+x.plan+' days: '+fmtS(planOf(x.u).p0)+' → '+fmtS(planOf(x.u).p1),'Actual '+x.act+' days: '+fmtS(+x.d.started)+' → '+fmtS(+x.d.shipped),(x.act-x.plan>0?'+':'')+(x.act-x.plan)+' days vs plan']},sub:'Only plantrooms that have been started and sent. Taller blue than grey = ran over.'});
   return D;
 }
 function capWatch(D){
@@ -1953,6 +2042,7 @@ function renderDetail(){
   $('dLen').value=u.len;$('dWid').value=u.wid;
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
+  $('nfcUrl').value=location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):'');
   try{const q=qrcode(0,'M');q.addData(location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}
   renderWork(u);renderHist(u);
   $('del').textContent='Remove plantroom';$('del').dataset.arm='';
@@ -2372,6 +2462,7 @@ $('matList').addEventListener('click',e=>{
 });
 $('matNew').addEventListener('click',()=>{const n=prompt('Item name (e.g. Copper pipe 22mm)');if(!n)return;const u=prompt('Unit (m or no)','m')||'m',q=Number(prompt('Starting quantity','100'))||0,gr=prompt('Group (Pipe, Insulation, Cladding, Fixings, Electrical…)','Pipe')||'';
   db.collection('stock').add({name:n.trim(),group:gr.trim(),unit:u.trim(),total:q,low:Math.round(q*0.2)})});
+$('matNfc').addEventListener('click',e=>{e.preventDefault();window.open('/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''),'_blank')});
 $('matSeed').addEventListener('click',()=>{fetch('/api/mat-seed',{method:'POST',headers:{'x-key':window.APP_KEY||''}})});
 $('matPng').addEventListener('click',()=>{
   const rows=stock.map(s=>({s,left:matLeft(s)})).sort((a,b)=>(a.s.data.group||'').localeCompare(b.s.data.group||'')||(a.s.data.name||'').localeCompare(b.s.data.name||'',undefined,{numeric:true}));

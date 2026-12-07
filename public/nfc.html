@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Write NFC tags</title>
+<style>
+body{margin:0;font:16px system-ui,sans-serif;background:#f4f6f9;color:#0f172a}
+#w{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 8px}
+.n{font-size:13px;color:#475569;margin:0 0 12px}
+.box{background:#fff;border:1px solid #94a3b8;padding:10px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #e2e8f0}
+.row:last-child{border:0}.row span{flex:1;word-break:break-word}.row small{display:block;color:#64748b;font-size:12px}
+button{padding:10px 14px;font:600 15px system-ui;border:1px solid #0f172a;background:#fff;border-radius:0}
+button.go{background:#2563eb;color:#fff;border-color:#2563eb}
+.tabs{display:flex;margin-bottom:12px}.tabs button{flex:1;border-right:0}.tabs button:last-child{border-right:1px solid #0f172a}.tabs button.on{background:#0f172a;color:#fff}
+#st{position:sticky;top:0;background:#0f172a;color:#fff;padding:12px;font-weight:600;margin:0 -16px 12px;min-height:20px}
+input[type=text]{width:100%;box-sizing:border-box;padding:8px;border:1px solid #64748b;border-radius:0;font:inherit;margin-bottom:8px}
+label.lk{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:10px}
+</style></head><body><div id="w">
+<div id="st">Pick an item, tap Write, hold the tag to the back of the phone.</div>
+<h1>Write NFC tags</h1>
+<p class="n" id="sup"></p>
+<label class="lk"><input type="checkbox" id="ro"> Lock tag after writing (cannot be changed again)</label>
+<div class="tabs"><button id="tP" class="on">Plantrooms</button><button id="tM">Materials</button></div>
+<input type="text" id="q" placeholder="Filter…">
+<div class="box" id="L">Loading…</div>
+<div class="box"><b>Using an app instead (NFC Tools etc.)</b><div class="n" style="margin-top:6px">Write a <b>URL / Link</b> record with the address shown under the item name (tap “Copy link”).</div></div>
+</div>
+<script>
+(function(){
+var k=new URLSearchParams(location.search).get('k')||'',tab='P',P=[],M=[],$=function(i){return document.getElementById(i)};
+var H={'x-key':k};
+function get(c){return fetch('/api/col/'+c,{headers:H}).then(function(r){return r.ok?r.json():[]}).catch(function(){return[]})}
+function url(kind,id){return location.origin+(kind==='P'?'/go/':'/m/')+encodeURIComponent(id)+(k?'?k='+encodeURIComponent(k):'')}
+function st(t,bad){$('st').textContent=t;$('st').style.background=bad?'#991b1b':'#0f172a'}
+var sup='NDEFReader' in window;
+$('sup').innerHTML=sup?'Android Chrome detected: you can write tags straight from this page.':'<b>iPhone / NFC Tools:</b> 1) tap <b>Copy link</b> beside an item. 2) In NFC Tools: Write → Add a record → <b>URL / URI</b> → paste. 3) Tap Write and hold the top of the iPhone to the tag. Label the tag with the item name.';
+function write(u,label){
+  if(!sup){st('This browser cannot write NFC. Use Copy link.',1);return}
+  st('Hold the tag to the back of the phone…');
+  var n=new NDEFReader();
+  n.write({records:[{recordType:'url',data:u}]}).then(function(){
+    if($('ro').checked&&n.makeReadOnly)return n.makeReadOnly().then(function(){return 'locked'});return 'ok'
+  }).then(function(r){st('Written: '+label+(r==='locked'?' (locked)':''))}).catch(function(e){st('Failed: '+(e&&e.message||e),1)})
+}
+function draw(){
+  var f=$('q').value.toLowerCase(),rows=(tab==='P'?P:M).filter(function(x){return x.label.toLowerCase().indexOf(f)>=0}),L=$('L');L.innerHTML='';
+  if(!rows.length){L.textContent='Nothing found.';return}
+  rows.forEach(function(x){
+    var r=document.createElement('div');r.className='row';var s=document.createElement('span');s.textContent=x.label;var sm=document.createElement('small');sm.textContent=url(tab,x.id);s.appendChild(sm);r.appendChild(s);
+    var c=document.createElement('button');c.textContent='Copy link';c.onclick=function(){var u=url(tab,x.id);(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){st('Link copied')},function(){prompt('Copy this link',u)})};r.appendChild(c);
+    var w=document.createElement('button');w.className='go';w.textContent='Write';w.onclick=function(){write(url(tab,x.id),x.label)};r.appendChild(w);L.appendChild(r)})
+}
+$('tP').onclick=function(){tab='P';$('tP').className='on';$('tM').className='';draw()};
+$('tM').onclick=function(){tab='M';$('tM').className='on';$('tP').className='';draw()};
+$('q').oninput=draw;
+Promise.all([get('plantrooms'),get('stock')]).then(function(a){
+  P=a[0].map(function(x){return {id:x._id,label:x._id+(x.name?' – '+x.name:'')}}).sort(function(a,b){return a.id.localeCompare(b.id)});
+  M=a[1].map(function(x){return {id:x._id,label:x.name+(x.group?' ('+x.group+')':'')}}).sort(function(a,b){return a.label.localeCompare(b.label,undefined,{numeric:true})});
+  draw()});
+})();
+</script></body></html>
