@@ -1470,7 +1470,7 @@ $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 $('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
 $('nfcCopy').addEventListener('click',()=>{const i=$('nfcUrl');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{$('nfcCopy').textContent='Copied'},()=>{try{document.execCommand('copy');$('nfcCopy').textContent='Copied'}catch(e){}});setTimeout(()=>{$('nfcCopy').textContent='Copy'},1500)});
-$('tNfc').addEventListener('click',()=>window.open('/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''),'_blank'));
+$('tNfc').addEventListener('click',()=>location.href='/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));
 $('tMat').addEventListener('click',()=>{picker=null;showTab('mat')});
 
 /* ---------- crane zones, doors and exit lanes (overlay) ---------- */
@@ -2557,7 +2557,7 @@ $('matList').addEventListener('click',e=>{
 });
 $('matNew').addEventListener('click',()=>{const n=prompt('Item name (e.g. Copper pipe 22mm)');if(!n)return;const u=prompt('Unit (m or no)','m')||'m',q=Number(prompt('Starting quantity','100'))||0,gr=prompt('Group (Pipe, Insulation, Cladding, Fixings, Electrical…)','Pipe')||'';
   db.collection('stock').add({name:n.trim(),group:gr.trim(),unit:u.trim(),total:q,low:Math.round(q*0.2)})});
-$('matNfc').addEventListener('click',e=>{e.preventDefault();window.open('/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''),'_blank')});
+$('matNfc').addEventListener('click',e=>{e.preventDefault();location.href='/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):'')});
 $('matSeed').addEventListener('click',()=>{fetch('/api/mat-seed',{method:'POST',headers:{'x-key':window.APP_KEY||''}})});
 $('matPng').addEventListener('click',()=>{
   const rows=stock.map(s=>({s,left:matLeft(s)})).sort((a,b)=>(a.s.data.group||'').localeCompare(b.s.data.group||'')||(a.s.data.name||'').localeCompare(b.s.data.name||'',undefined,{numeric:true}));

@@ -15,6 +15,7 @@ input[type=text]{width:100%;box-sizing:border-box;padding:8px;border:1px solid #
 label.lk{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:10px}
 </style></head><body><div id="w">
 <div id="st">Pick an item, tap Write, hold the tag to the back of the phone.</div>
+<a id="bk" href="/" style="display:inline-block;padding:10px 14px;border:1px solid #0f172a;background:#fff;color:#0f172a;text-decoration:none;font-weight:600;margin-bottom:10px">← Back to tracker</a>
 <h1>Write NFC tags</h1>
 <p class="n" id="sup"></p>
 <label class="lk"><input type="checkbox" id="ro"> Lock tag after writing (cannot be changed again)</label>
@@ -56,4 +57,5 @@ Promise.all([get('plantrooms'),get('stock')]).then(function(a){
   M=a[1].map(function(x){return {id:x._id,label:x.name+(x.group?' ('+x.group+')':'')}}).sort(function(a,b){return a.label.localeCompare(b.label,undefined,{numeric:true})});
   draw()});
 })();
+try{var k=new URLSearchParams(location.search).get("k");if(k)document.getElementById("bk").href="/?k="+encodeURIComponent(k)}catch(e){}
 </script></body></html>
