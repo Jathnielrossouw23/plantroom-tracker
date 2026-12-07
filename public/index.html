@@ -332,6 +332,8 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
         <button id="tWalls" aria-pressed="true">Walls</button>
         <button id="tLabels" aria-pressed="false">Labels</button>
         <button id="tZone" aria-pressed="true">Build area</button>
+        <button id="tDim" aria-pressed="true" title="Dim the warehouse steel and walls so the plantrooms stand out">Dim building</button>
+        <button id="tAct" aria-pressed="true" title="Forklifts moving between the plantrooms and people on the walkways">Activity</button>
         <button id="tCrane" aria-pressed="false" title="Crane zones, planned dates and exit routes">Crane routes</button>
         <button id="tEdit" class="adm" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
         <button id="tReset">Reset view</button>
@@ -558,7 +560,7 @@ const PLACES=[['London',51.5074,-0.1278],['Birmingham',52.4862,-1.8904],['Manche
 const FLOOR={x0:-47.9,x1:47.9,z0:-10.0,z1:9.5};
 const YARD={x0:0,x1:0,z0:0,z1:0};
 function yardDefault(){return {x0:FLOOR.x0,x1:FLOOR.x1,z0:FLOOR.z0-39,z1:FLOOR.z0-3}}
-const WALL_MARGIN=0.6, GAP=0.8, STEP=0.5;
+const WALL_MARGIN=0.6, GAP=0.8, STEP=0.5, FORK_AISLE=3.2;   // FORK_AISLE: target clear aisle between plantrooms for forklifts (m)
 const OBST=[], DOORS=[], KEEP_CLEAR=[];
 /* one tab per site: its model file, floor area (metres, centred on the building), start point for routes */
 const SITES=[
@@ -704,7 +706,7 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 /* boxed in: P's straight lift to the door wall is blocked by Q, which finishes later and is on the floor at the same time */
 function boxed(P,Q){if(P===Q||!tOv(P.t,Q.t)||!(Q.f>P.f))return false;const R=routeOf(P.r);return hit(R.out,Q.r,0)||hit(R.along,Q.r,0)}
 function genPlace(free,fixed,variant,seed){
-  const gap=variant===1?1.6:GAP,mid=(FLOOR.x0+FLOOR.x1)/2,blockers=OBST.concat(KEEP_CLEAR),rnd=mulberry(7+seed*131);
+  let gap=GAP;const mid=(FLOOR.x0+FLOOR.x1)/2,blockers=OBST.concat(KEEP_CLEAR),rnd=mulberry(7+seed*131);
   const dh=[doorsIn(0),doorsIn(1)],allD=DOORS,zw=variant===2?0.4:1.4;
   const order0=free.map(u=>({u,id:u.id,f:finishOf(u),t:spanOf(u)})).sort((a,b)=>a.f-b.f||(b.u.len*b.u.wid)-(a.u.len*a.u.wid)||(a.id<b.id?-1:1));
   const n=order0.length;order0.forEach((e,i)=>e.w=2-i/Math.max(1,n));
@@ -713,7 +715,9 @@ function genPlace(free,fixed,variant,seed){
     let c=e.w*Math.min(...dl.map(d=>doorCost(d,cx,cz,zw)));
     if(r[0]<mid&&r[1]>mid)c+=400;
     const me={r,f:e.f,t:e.t};
-    others.forEach(o=>{if(o===e)return;if(boxed(me,o)||boxed(o,me))c+=300;if(variant===2&&o.free&&craneHalf((o.r[0]+o.r[1])/2)===h)c+=4});
+    others.forEach(o=>{if(o===e)return;
+      if(tOv(o.t,e.t)){const dx=Math.max(0,o.r[0]-r[1],r[0]-o.r[1]),dz=Math.max(0,o.r[2]-r[3],r[2]-o.r[3]),dd=Math.hypot(dx,dz);if(dd<FORK_AISLE)c+=(FORK_AISLE-dd)*3}   // forklifts need room between plantrooms: keep as much space as possible
+      if(boxed(me,o)||boxed(o,me))c+=300;if(variant===2&&o.free&&craneHalf((o.r[0]+o.r[1])/2)===h)c+=4});
     return c;
   };
   const okAt=(e,r,others)=>inFloor(r)&&!blockers.some(o=>hit(r,o,0.2))&&!others.some(o=>o!==e&&tOv(o.t,e.t)&&hit(r,o.r,gap));
@@ -743,16 +747,19 @@ function genPlace(free,fixed,variant,seed){
     total+=mine.filter(e=>e.nofit).length*5000;
     return {mine,placed,total};
   };
-  let best=null;
-  for(let k=0;k<(layBusy?1:3);k++){
-    const order=order0.slice();if(k>0)for(let i=0;i<order.length-1;i++)if(rnd()<0.25){const t=order[i];order[i]=order[i+1];order[i+1]=t}
+  let best=null,chosen=null;
+  // widest forklift aisle that still fits everything, then fall back to tighter ones
+  for(const g of [FORK_AISLE,2.6,2.0,1.4,GAP]){gap=g;const res=solve(order0.slice());if(!best||res.total<best.total)best=res;if(!res.mine.some(e=>e.nofit)){chosen=g;best=res;break}}
+  gap=chosen==null?GAP:chosen;
+  for(let k=1;k<(layBusy?1:3);k++){
+    const order=order0.slice();for(let i=0;i<order.length-1;i++)if(rnd()<0.25){const t=order[i];order[i]=order[i+1];order[i+1]=t}
     const res=solve(order);if(!best||res.total<best.total)best=res;
   }
   const out=new Map(),nofit=[],ents=best.mine.filter(e=>e.r);
   best.mine.forEach(e=>{if(e.nofit)nofit.push(e.id);else out.set(e.id,{x:(e.r[0]+e.r[1])/2,z:(e.r[2]+e.r[3])/2,rot:e.rot?Math.PI/2:0})});
   // a later plantroom can use the spot of one that has left by then: show only the first one in 3D
   const all=best.placed;ents.forEach(e=>{if(all.some(o=>o!==e&&hit(e.r,o.r,0)&&o.t[0]<=e.t[0]))out.get(e.id).shared=true});
-  const score={travel:0,boxed:0};ents.forEach(e=>{const cx=(e.r[0]+e.r[1])/2,cz=(e.r[2]+e.r[3])/2,h=craneHalf(cx),dl=dh[h].length?dh[h]:allD;score.travel+=Math.min(...dl.map(dx=>Math.abs(cx-dx)))+(cz-FLOOR.z0);all.forEach(o=>{if(boxed(e,o))score.boxed++})});
+  const score={travel:0,boxed:0,gap:chosen==null?GAP:chosen};ents.forEach(e=>{const cx=(e.r[0]+e.r[1])/2,cz=(e.r[2]+e.r[3])/2,h=craneHalf(cx),dl=dh[h].length?dh[h]:allD;score.travel+=Math.min(...dl.map(dx=>Math.abs(cx-dx)))+(cz-FLOOR.z0);all.forEach(o=>{if(boxed(e,o))score.boxed++})});
   return {out,nofit,score};
 }
 function layout(){
@@ -1015,6 +1022,17 @@ function tickScenery(dt){
 
 const layers={roof:[],walls:[]};
 let modelScene=null,modelTok=0;
+/* dim the warehouse model (steel, walls, roof lines) so the plantrooms, forklifts and people stand out */
+let dimOn=true;try{if(localStorage.getItem('7ew-dim')==='0')dimOn=false}catch(e){}
+function dimModel(){
+  if(!modelScene)return;
+  try{modelScene.traverse(o=>{
+    if(o.isLineSegments&&o.material){const b=o.userData.b||(o.userData.b={op:o.material.opacity});o.material.opacity=dimOn?b.op*0.3:b.op;return}
+    if(!o.isMesh||!o.material||!o.material.color)return;const m=o.material,n=(o.name||'').toLowerCase(),b=o.userData.b||(o.userData.b={op:m.opacity,col:m.color.clone()});
+    m.color.copy(b.col);m.opacity=b.op;
+    if(dimOn){m.color.lerp(new THREE.Color(0xe6eaf0),0.6);if(n==='walls_ext'||n==='walls_int'||n==='glazing')m.opacity=Math.min(b.op,0.14)}
+    m.needsUpdate=true})}catch(e){console.error(e)}
+}
 function loadModel(site){
   const tok=++modelTok;
   if(MOB){$('loading').classList.add('hide');return}
@@ -1039,7 +1057,7 @@ function loadModel(site){
       });
       const roofOn=$('tRoof').getAttribute('aria-pressed')!=='false',wallsOn=$('tWalls').getAttribute('aria-pressed')!=='false';
       layers.roof.forEach(o=>o.visible=roofOn);layers.walls.forEach(o=>o.visible=wallsOn);
-      modelScene=gltf.scene;scene.add(gltf.scene);$('loading').classList.add('hide');
+      modelScene=gltf.scene;scene.add(gltf.scene);$('loading').classList.add('hide');dimModel();
     },err=>{$('loading').textContent='Could not read the '+site.tab+' model.';console.error(err)});
   }).catch(e=>{if(tok!==modelTok)return;$('loading').textContent=site.tab+' model: '+e.message+'. Tracking still works.';setTimeout(()=>{if(tok===modelTok)$('loading').classList.add('hide')},3500)});
 }
@@ -1254,6 +1272,7 @@ function tick(){
   const nowT=performance.now(),dt=Math.min(0.1,(nowT-lastT)/1000);lastT=nowT;
   if(tab!=='3d')return;
   if(sceneryGroup.visible)tickScenery(dt);
+  if(window.__actTick)window.__actTick(dt);
   views.forEach(v=>{if(!v.target)return;const p=v.group.position,t=v.target;
     p.x+=(t.x-p.x)*0.12;p.z+=(t.z-p.z)*0.12;v.group.rotation.y+=(t.rot-v.group.rotation.y)*0.12;v.label.visible=labelsOn||hoverId===v.mesh.userData.id});
   zoneGroup.children.forEach(c=>{if(c.isSprite)c.visible=labelsOn});
@@ -1715,7 +1734,7 @@ function drawSheet(cv,monthStr,mode){
   // legend
   c.font='20px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
   c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',622,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',622,124);
-  c.fillStyle='#1d78c8';c.fillRect(1180,32,70,40);c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillText('Job / PR-id',1186,57);c.fillStyle='#334155';c.font='15px Inter,Arial,sans-serif';c.fillText('Plantroom planned in the warehouse on '+fmtS(t),1262,50);c.fillText('Footprint shown without the '+ALLOW+' m allowance',1262,72);
+  ['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(1180+i*24,32,22,40)});c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillStyle='#334155';c.font='15px Inter,Arial,sans-serif';c.fillText('Plantroom planned in the warehouse on '+fmtS(t)+' (colour = key in the table below)',1262,50);c.fillText('Footprint shown without the '+ALLOW+' m allowance',1262,72);
   // plan area
   const px=40,py=170,pw=W-80,ph=600,x0=Math.min(F.x0,Y_.x0),x1=Math.max(F.x1,Y_.x1),z0=Math.min(F.z0,Y_.z0),z1=F.z1,sc=Math.min(pw/(x1-x0),ph/(z1-z0)),ox=px+(pw-(x1-x0)*sc)/2,oy=py;
   const X=x=>ox+(x-x0)*sc,Z=z=>oy+(z-z0)*sc;
@@ -1726,8 +1745,8 @@ function drawSheet(cv,monthStr,mode){
   DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-4,(d[1]-d[0])*sc,8);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-4,Z(d[0]),8,(d[1]-d[0])*sc)}});
   c.fillStyle='#1f2937';c.font='18px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('Internal module floor area  '+Math.round(rem)+' m² / '+Math.round(A)+' m² free',X((F.x0+F.x1)/2),Z(F.z1)-10);
   at.forEach(u=>{const s=L.slots.get(u.id);if(!s||s.nofit)return;const rot=s.rot?1:0,r=fp(s.x,s.z,rot,u.len,u.wid);
-    c.fillStyle='#1d78c8';c.fillRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);c.strokeStyle='#0b3c6b';c.strokeRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);
-    c.fillStyle='#fff';c.font='bold 13px Inter,Arial,sans-serif';c.textAlign='center';const cx=X((r[0]+r[1])/2),cy=Z((r[2]+r[3])/2);c.fillText(u.id,cx,cy-2);c.font='12px Inter,Arial,sans-serif';c.fillText(capJob(u).slice(0,18),cx,cy+13)});
+    c.fillStyle=unitCol(u.id);c.fillRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);c.strokeStyle='#0f172a';c.lineWidth=2;c.strokeRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);
+    c.fillStyle='#fff';c.font='bold 13px Inter,Arial,sans-serif';c.textAlign='center';const cx=X((r[0]+r[1])/2),cy=Z((r[2]+r[3])/2);c.fillText(u.id,cx,cy-2);c.font='12px Inter,Arial,sans-serif';c.fillText(capJob(u).slice(0,18),cx,cy+13);c.lineWidth=1});
   // tables
   const ty=800,rowH=26;c.textAlign='left';
   const table=(x,y,w,title,cols,rows,ws)=>{c.fillStyle='#0f172a';c.font='bold 16px Inter,Arial,sans-serif';c.fillText(title,x,y);let yy=y+10;c.font='bold 13px Inter,Arial,sans-serif';
@@ -1775,7 +1794,7 @@ $('tlPlay').addEventListener('click',()=>{if(tlTimer){tlStop();return}
 function paintLay(){
   const n=[...units.values()].filter(u=>u.status==='not_started').length,ag=[...units.values()].filter(u=>u.status==='not_started'&&u.slot).length;
   const sc=n?layout().score:null;
-  $('layTxt').textContent=n?((layPreview?'Preview':ag?ag+' of '+n+' agreed':n+' to place')+(sc?' · boxed in '+sc.boxed+' · travel '+Math.round(sc.travel)+' m':'')+(layNote?' · '+layNote:'')):'Nothing to place';
+  $('layTxt').textContent=n?((layPreview?'Preview':ag?ag+' of '+n+' agreed':n+' to place')+(sc?' · boxed in '+sc.boxed+' · forklift aisle '+(sc.gap>=3.2?'≥':'')+sc.gap+' m · travel '+Math.round(sc.travel)+' m':'')+(layNote?' · '+layNote:'')):'Nothing to place';
   $('layOk').disabled=!n||(!layPreview&&ag===n);$('layClr').disabled=!ag&&!layPreview;
 }
 let laySaveT=null,layNote='';
@@ -2584,6 +2603,150 @@ function renderWarn(){
       r.appendChild(bar);c.appendChild(r)});
     box.appendChild(c)});
 }
+
+/* ---------- site activity: forklifts weaving between the plantrooms, people mostly on the walkways ---------- */
+const actGroup=new THREE.Group();scene.add(actGroup);
+let actOn=true;try{if(localStorage.getItem('7ew-act')==='0')actOn=false}catch(e){}
+const ACT={c:0.5,G:null,sig:'',fk:[],pp:[],walk:[],clock:0};
+function actRects(){
+  const L=layout(),out=[];
+  units.forEach(u=>{if(u.status!=='not_started'&&!inWh(u))return;if(viewT!=null&&!timeOn(u))return;const sl=L.slots.get(u.id);if(!sl||sl.nofit||(sl.shared&&selected!==u.id))return;out.push({id:u.id,r:fp(sl.x,sl.z,sl.rot?1:0,u.len,u.wid)})});
+  return out;
+}
+function actWalkways(){
+  const w=[];OBST.forEach(o=>{if(!/walkway/i.test(o[4]||''))return;const a=o[1]-o[0],b=o[3]-o[2];
+    w.push(a>=b?{x0:o[0]+0.8,z0:(o[2]+o[3])/2,x1:o[1]-0.8,z1:(o[2]+o[3])/2}:{x0:(o[0]+o[1])/2,z0:Math.max(o[2],FLOOR.z0)+0.8,x1:(o[0]+o[1])/2,z1:Math.min(o[3],FLOOR.z1)-0.8})});
+  if(!w.length)w.push({x0:FLOOR.x0+4,z0:FLOOR.z0+1.2,x1:FLOOR.x1-4,z1:FLOOR.z0+1.2});
+  w.forEach(q=>{q.L=Math.hypot(q.x1-q.x0,q.z1-q.z0)||1;q.dx=(q.x1-q.x0)/q.L;q.dz=(q.z1-q.z0)/q.L;q.J=[]});
+  w.forEach((a,i)=>w.forEach((b,j)=>{if(i===j)return;     // junctions where two walkways cross or meet
+    const px=a.dx===0?a.x0:b.dx===0?b.x0:null,pz=a.dz===0?a.z0:b.dz===0?b.z0:null;if(px==null||pz==null)return;
+    const s=(px-a.x0)*a.dx+(pz-a.z0)*a.dz,t=(px-b.x0)*b.dx+(pz-b.z0)*b.dz;
+    if(s>=-1.5&&s<=a.L+1.5&&t>=-1.5&&t<=b.L+1.5)a.J.push({s:Math.max(0,Math.min(a.L,s)),to:j,t:Math.max(0,Math.min(b.L,t))})}));
+  return w;
+}
+function actBuild(){
+  const R=actRects(),sig=R.map(e=>e.r.join()).join('|')+'#'+OBST.length+'#'+FLOOR.x0+','+FLOOR.x1+','+DOORS.length;
+  if(sig===ACT.sig)return false;ACT.sig=sig;ACT.rects=R;ACT.walk=actWalkways();
+  const c=ACT.c,nx=Math.ceil((FLOOR.x1-FLOOR.x0)/c),nz=Math.ceil((FLOOR.z1-FLOOR.z0)/c),fk=new Uint8Array(nx*nz),pp=new Uint8Array(nx*nz);
+  const mark=(a,r,m)=>{for(let i=Math.max(0,Math.floor((r[0]-m-FLOOR.x0)/c));i<=Math.min(nx-1,Math.floor((r[1]+m-FLOOR.x0)/c));i++)for(let j=Math.max(0,Math.floor((r[2]-m-FLOOR.z0)/c));j<=Math.min(nz-1,Math.floor((r[3]+m-FLOOR.z0)/c));j++)a[j*nx+i]=1};
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const x=FLOOR.x0+(i+0.5)*c,z=FLOOR.z0+(j+0.5)*c;if(x<FLOOR.x0+1||x>FLOOR.x1-1||z<FLOOR.z0+1||z>FLOOR.z1-1)fk[j*nx+i]=1}
+  R.forEach(e=>{mark(fk,e.r,1.0);mark(pp,e.r,0.45)});
+  OBST.forEach(o=>{const wk=/walkway/i.test(o[4]||'');mark(fk,o,0.7);if(!wk)mark(pp,o,0.3)});
+  ACT.G={nx,nz,fk,pp,c};return true;
+}
+const actCell=(p)=>{const G=ACT.G;return [Math.min(G.nx-1,Math.max(0,Math.floor((p[0]-FLOOR.x0)/G.c))),Math.min(G.nz-1,Math.max(0,Math.floor((p[1]-FLOOR.z0)/G.c)))]};
+const actPt=(i,j)=>[FLOOR.x0+(i+0.5)*ACT.G.c,FLOOR.z0+(j+0.5)*ACT.G.c];
+function actNear(arr,i,j){const G=ACT.G;if(!arr[j*G.nx+i])return [i,j];
+  for(let r=1;r<=14;r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++){if(Math.max(Math.abs(a),Math.abs(b))!==r)continue;const x=i+a,y=j+b;if(x>=0&&y>=0&&x<G.nx&&y<G.nz&&!arr[y*G.nx+x])return [x,y]}
+  return null}
+function actPath(arr,a,b){
+  const G=ACT.G,nx=G.nx,nz=G.nz,ca=actCell(a),cb=actCell(b),s=actNear(arr,ca[0],ca[1]),g=actNear(arr,cb[0],cb[1]);if(!s||!g)return null;
+  const N=nx*nz,gs=new Float32Array(N).fill(1e9),prev=new Int32Array(N).fill(-1),done=new Uint8Array(N),open=[];
+  const gi=g[1]*nx+g[0],si=s[1]*nx+s[0],h=i=>{const dx=Math.abs((i%nx)-g[0]),dz=Math.abs(Math.floor(i/nx)-g[1]);return (dx+dz)+(Math.SQRT2-2)*Math.min(dx,dz)};
+  gs[si]=0;open.push([h(si),si]);
+  const push=n=>{open.push(n);let k=open.length-1;while(k>0){const p=(k-1)>>1;if(open[p][0]<=open[k][0])break;[open[p],open[k]]=[open[k],open[p]];k=p}};
+  const pop=()=>{const t=open[0],l=open.pop();if(open.length){open[0]=l;let k=0;for(;;){let a=2*k+1,b=a+1,m=k;if(a<open.length&&open[a][0]<open[m][0])m=a;if(b<open.length&&open[b][0]<open[m][0])m=b;if(m===k)break;[open[m],open[k]]=[open[k],open[m]];k=m}}return t};
+  let found=false,guard=0;
+  while(open.length&&guard++<20000){const [,i]=pop();if(done[i])continue;done[i]=1;if(i===gi){found=true;break}
+    const x=i%nx,y=Math.floor(i/nx);
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){if(!dx&&!dy)continue;const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=nx||Y>=nz)continue;const j=Y*nx+X;if(arr[j]||done[j])continue;
+      if(dx&&dy&&(arr[y*nx+X]||arr[Y*nx+x]))continue;const ng=gs[i]+(dx&&dy?Math.SQRT2:1);if(ng<gs[j]){gs[j]=ng;prev[j]=i;push([ng+h(j),j])}}}
+  if(!found)return null;
+  const cells=[];for(let i=gi;i>=0;i=prev[i])cells.push([i%nx,Math.floor(i/nx)]);cells.reverse();
+  const los=(p,q)=>{const n=Math.max(Math.abs(q[0]-p[0]),Math.abs(q[1]-p[1]))*2||1;for(let k=0;k<=n;k++){const x=Math.round(p[0]+(q[0]-p[0])*k/n),y=Math.round(p[1]+(q[1]-p[1])*k/n);if(arr[y*nx+x])return false}return true};
+  const out=[];let i0=0;while(i0<cells.length-1){let j=cells.length-1;while(j>i0+1&&!los(cells[i0],cells[j]))j--;out.push(actPt(cells[j][0],cells[j][1]));i0=j}
+  return out;
+}
+function mkForklift(){
+  const g=new THREE.Group(),yel=SM(0xf2b705,0.55,0.2),dark=SM(0x2b323b,0.7,0.3),blk=SM(0x111827,0.9,0),steel=SM(0x6b7280,0.5,0.6),vm=SM(0xe8710a,0.7,0);
+  part(g,G_BOX,yel,-0.1,0.62,0,1.7,0.55,1.05,1);part(g,G_BOX,dark,-0.95,0.75,0,0.55,0.75,1.05,1);part(g,G_BOX,dark,-0.1,0.95,0,0.6,0.1,0.5);
+  [[0.45,0.5],[0.45,-0.5],[-0.75,0.5],[-0.75,-0.5]].forEach(w=>{const t=part(g,G_CYL,blk,w[0],0.3,w[1],0.3,0.2,0.3);t.rotation.x=Math.PI/2});
+  [[0.2,0.42],[0.2,-0.42],[-0.55,0.42],[-0.55,-0.42]].forEach(p=>part(g,G_BOX,steel,p[0],1.5,p[1],0.05,1.0,0.05));part(g,G_BOX,steel,-0.17,2.02,0,0.95,0.05,1.0);
+  part(g,G_BOX,vm,-0.3,1.3,0,0.26,0.5,0.4,1);part(g,G_SPH,SM(0xd9a77f,0.9,0),-0.3,1.68,0,0.12,0.13,0.12);part(g,G_SPH,SM(0xffffff,0.5,0),-0.3,1.78,0,0.14,0.08,0.14);
+  [0.3,-0.3].forEach(z=>part(g,G_BOX,steel,0.85,1.1,z,0.08,2.2,0.08,1));
+  const car=new THREE.Group();car.position.set(0.95,0.15,0);g.add(car);
+  [0.3,-0.3].forEach(z=>part(car,G_BOX,steel,0.55,0.03,z,1.1,0.06,0.12));part(car,G_BOX,steel,-0.02,0.4,0,0.06,0.8,0.8);
+  const load=new THREE.Group();load.position.set(0.55,0.06,0);car.add(load);part(load,G_BOX,SM(0xa16207,0.9,0),0,0.07,0,0.95,0.12,0.95,1);part(load,G_BOX,SM(0xcbd5e1,0.8,0),0,0.55,0,0.8,0.8,0.8,1);load.visible=false;
+  g.userData={car,load};return g;
+}
+const angW=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
+function actSide(r,gap){      // a standing point beside a plantroom
+  const sides=[[(r[0]+r[1])/2+(Math.random()-0.5)*(r[1]-r[0])*0.5,r[3]+gap],[(r[0]+r[1])/2+(Math.random()-0.5)*(r[1]-r[0])*0.5,r[2]-gap],[r[1]+gap,(r[2]+r[3])/2],[r[0]-gap,(r[2]+r[3])/2]];
+  return sides.sort(()=>Math.random()-0.5)}
+function actDoorPt(){if(!DOORS.length)return [0,FLOOR.z0+3];const d=DOORS[Math.floor(Math.random()*DOORS.length)],q=dPos(d),w=dWall(d);return w==='s'?[q.x,FLOOR.z0+2.6]:w==='e'?[FLOOR.x1-2.6,q.z]:[FLOOR.x0+2.6,q.z]}
+function actFkTarget(f){
+  const R=ACT.rects||[];let cands;
+  if(!R.length||Math.random()<0.2)cands=[actDoorPt()];else{const e=R[Math.floor(Math.random()*R.length)];cands=actSide(e.r,1.9)}
+  for(const p of cands){const path=actPath(ACT.G.fk,[f.g.position.x,f.g.position.z],p);if(path&&path.length){f.path=path;f.i=0;f.face=cands.length>1&&R.length?p:null;return true}}
+  return false}
+function actNewFk(){
+  const f={g:mkForklift(),path:[],i:0,wait:0,yaw:0,carry:false,spd:1.5+Math.random()*0.5,lift:0,work:false};
+  const p=actDoorPt(),n=actNear(ACT.G.fk,...actCell(p));if(n){const q=actPt(n[0],n[1]);f.g.position.set(q[0],0,q[1])}else f.g.position.set(p[0],0,p[1]);
+  actGroup.add(f.g);return f}
+function actWalkPos(w,q,s,lane){return [q.x0+q.dx*s-q.dz*lane,q.z0+q.dz*s+q.dx*lane]}
+function actNewPerson(kind){
+  const vests=[0xe8710a,0xd9b90f,0xe8710a,0x16a34a],hats=[0xe5e7eb,0xd9b90f,0xffffff,0xe8710a],i=Math.floor(Math.random()*4);
+  const p={g:makePerson(vests[i],hats[i]),kind,t:Math.random()*20,spd:1.1+Math.random()*0.35,lane:(Math.random()-0.5)*1.0,yaw:0,wait:0,path:[],i:0};
+  const W=ACT.walk,wi=Math.floor(Math.random()*W.length);p.seg=wi;p.s=Math.random()*W[wi].L;p.dir=Math.random()<0.5?1:-1;
+  const q=ACT.walk[p.seg],pos=actWalkPos(0,q,p.s,p.lane);p.g.position.set(pos[0],0,pos[1]);actGroup.add(p.g);return p}
+function actWalkAnim(p,dx,dz,dt,spd){
+  const ud=p.g.userData,sw=Math.sin(p.t*5.2)*0.55*(spd>0?1:0);p.t+=dt*spd*4.2;
+  ud.legs[0].rotation.z=sw;ud.legs[1].rotation.z=-sw;ud.arms[0].rotation.z=-sw*0.8;ud.arms[1].rotation.z=sw*0.8;
+  p.g.position.y=Math.abs(Math.sin(p.t*5.2))*0.03*(spd>0?1:0)}
+function actTickPerson(p,dt){
+  const G=ACT.G;
+  if(p.kind==='walk'){   // mostly on the walkways: up and down, switching at junctions
+    const W=ACT.walk,q=W[p.seg]||W[0];if(!W[p.seg]){p.seg=0;p.s=0}
+    if(p.wait>0){p.wait-=dt;actWalkAnim(p,0,0,dt,0);return}
+    const ps=p.s;p.s+=p.dir*p.spd*dt;
+    q.J.forEach(j=>{if((ps<j.s&&p.s>=j.s||ps>j.s&&p.s<=j.s)&&Math.random()<0.5&&W[j.to]){p.seg=j.to;p.s=j.t;p.dir=Math.random()<0.5?1:-1}});
+    const q2=W[p.seg];if(p.s>q2.L){p.s=q2.L;p.dir=-1;p.wait=1+Math.random()*3}else if(p.s<0){p.s=0;p.dir=1;p.wait=1+Math.random()*3}
+    const pos=actWalkPos(0,q2,p.s,p.lane);p.g.position.x=pos[0];p.g.position.z=pos[1];
+    const ty=Math.atan2(-q2.dz*p.dir,q2.dx*p.dir);p.yaw+=angW(ty-p.yaw)*Math.min(1,dt*6);p.g.rotation.y=p.yaw;actWalkAnim(p,0,0,dt,1);return}
+  // floor walker: leaves the walkway, goes to a plantroom, looks, goes back
+  if(p.wait>0){p.wait-=dt;actWalkAnim(p,0,0,dt,0);if(p.look!=null){const ty=p.look;p.yaw+=angW(ty-p.yaw)*Math.min(1,dt*4);p.g.rotation.y=p.yaw}if(p.wait<=0)p.i=p.path.length;else return}
+  if(p.i>=p.path.length){
+    const R=ACT.rects||[];let path=null;
+    if(p.phase!=='out'&&R.length){const e=R[Math.floor(Math.random()*R.length)],c=actSide(e.r,0.95).find(()=>true);p.phase='out';p.tgt=e;path=actPath(G.pp,[p.g.position.x,p.g.position.z],c);p.lookAt=[(e.r[0]+e.r[1])/2,(e.r[2]+e.r[3])/2]}
+    else{p.phase='back';const W=ACT.walk,q=W[Math.floor(Math.random()*W.length)],s=Math.random()*q.L,pos=actWalkPos(0,q,s,p.lane);path=actPath(G.pp,[p.g.position.x,p.g.position.z],pos);p.lookAt=null}
+    if(!path||!path.length){p.wait=1;return}
+    p.path=path;p.i=0;p.look=null;return}
+  const tg=p.path[p.i],dx=tg[0]-p.g.position.x,dz=tg[1]-p.g.position.z,d=Math.hypot(dx,dz),st=p.spd*dt;
+  if(d<=st){p.g.position.x=tg[0];p.g.position.z=tg[1];p.i++;
+    if(p.i>=p.path.length){if(p.phase==='out'&&p.lookAt){p.look=Math.atan2(-(p.lookAt[1]-p.g.position.z),p.lookAt[0]-p.g.position.x);p.wait=3+Math.random()*4}else{p.wait=1+Math.random()*2;p.phase='back-done';p.path=[];p.i=0;p.phase='';p.look=null}}}
+  else{p.g.position.x+=dx/d*st;p.g.position.z+=dz/d*st;const ty=Math.atan2(-dz,dx);p.yaw+=angW(ty-p.yaw)*Math.min(1,dt*7);p.g.rotation.y=p.yaw}
+  actWalkAnim(p,0,0,dt,1)}
+function actTickFk(f,dt){
+  const ud=f.g.userData;
+  if(f.wait>0){f.wait-=dt;
+    const k=f.work?Math.sin(Math.min(1,(1-f.wait/f.wt))*Math.PI):0;ud.car.position.y=0.15+k*0.9;
+    if(f.wait<=0){f.carry=!f.carry;ud.load.visible=f.carry;ud.car.position.y=0.15;f.path=[];f.i=0}
+    return}
+  if(f.i>=f.path.length){if(!actFkTarget(f)){f.wait=1;f.work=false;f.wt=1}return}
+  const tg=f.path[f.i],dx=tg[0]-f.g.position.x,dz=tg[1]-f.g.position.z,d=Math.hypot(dx,dz),ty=Math.atan2(-dz,dx),df=angW(ty-f.yaw);
+  const sp=f.spd*Math.max(0.15,Math.cos(Math.min(Math.abs(df),Math.PI/2)))*(f.i===f.path.length-1?Math.min(1,0.25+d/3):1),st=sp*dt;
+  f.yaw+=Math.sign(df)*Math.min(Math.abs(df),dt*2.2);f.g.rotation.y=f.yaw;
+  if(d<=st){f.g.position.x=tg[0];f.g.position.z=tg[1];f.i++;if(f.i>=f.path.length){f.work=!!f.face;f.wt=f.wait=f.work?3+Math.random()*3:1+Math.random()}}
+  else{f.g.position.x+=dx/d*st;f.g.position.z+=dz/d*st}}
+let actLast=0;window.__act=ACT;
+window.__actTick=function(dt){
+  actGroup.visible=actOn&&tab==='3d';if(!actGroup.visible)return;
+  ACT.clock+=dt;
+  if(ACT.clock-actLast>0.8||!ACT.G){actLast=ACT.clock;
+    if(actBuild()||!ACT.fk.length){
+      const R=ACT.rects||[],nF=R.length?(R.length<2?1:Math.max(2,Math.min(4,Math.round(R.length/2)+1))):0,nW=4,nF2=2;
+      while(ACT.fk.length>nF){const f=ACT.fk.pop();actGroup.remove(f.g)}
+      while(ACT.fk.length<nF)ACT.fk.push(actNewFk());
+      ACT.fk.forEach(f=>{f.path=[];f.i=0;if(f.wait>1)f.wait=0});
+      while(ACT.pp.length>nW+nF2){const p=ACT.pp.pop();actGroup.remove(p.g)}
+      while(ACT.pp.length<nW+nF2)ACT.pp.push(actNewPerson(ACT.pp.filter(p=>p.kind==='walk').length<nW?'walk':'floor'));
+      ACT.pp.forEach(p=>{if(p.kind==='floor'){p.path=[];p.i=0;p.phase='';if(p.wait>2)p.wait=0}})}}
+  if(!ACT.G)return;
+  ACT.fk.forEach(f=>actTickFk(f,dt));ACT.pp.forEach(p=>actTickPerson(p,dt));
+};
+$('tDim').setAttribute('aria-pressed',dimOn);$('tDim').addEventListener('click',()=>{dimOn=!dimOn;$('tDim').setAttribute('aria-pressed',dimOn);try{localStorage.setItem('7ew-dim',dimOn?'1':'0')}catch(e){}dimModel()});
+$('tAct').setAttribute('aria-pressed',actOn);
+$('tAct').addEventListener('click',()=>{actOn=!actOn;$('tAct').setAttribute('aria-pressed',actOn);try{localStorage.setItem('7ew-act',actOn?'1':'0')}catch(e){}});
 
 /* ---------- tender schedule import (creates / updates plantrooms with sizes) ---------- */
 function tenParse(text){
