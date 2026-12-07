@@ -317,6 +317,9 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
 .wbadge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;line-height:16px;padding:0 3px;background:#dc2626;color:#fff;font:700 11px system-ui;text-align:center;box-sizing:border-box}
 .wbadge.hide{display:none}
 .wact{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.wttl{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:3px}
+.wkey{display:inline-flex;align-items:center;gap:5px;font:600 12px system-ui}
+.wkey i{display:inline-block;width:11px;height:11px;border:1px solid #0f172a}
 
 </style>
 </head>
@@ -2561,7 +2564,8 @@ function renderWarn(){
   [['r','Needs action'],['a','Keep an eye on'],['g','Running ahead – can go early']].forEach(g=>{
     const list=items.filter(i=>i.sev===g[0]);if(!list.length)return;
     const c=el('div','capcard');c.appendChild(el('h3','',g[1]));
-    list.forEach(i=>{const r=el('div','capw '+i.sev);r.appendChild(el('b','',i.title));r.appendChild(el('div','',i.detail));
+    list.forEach(i=>{const r=el('div','capw '+i.sev);const tb=el('div','wttl');[...new Set(i.ids)].forEach(id=>{const k=el('span','wkey');const sw=el('i','');sw.style.background=unitCol(id);k.appendChild(sw);k.appendChild(document.createTextNode(id));tb.appendChild(k)});r.appendChild(tb);
+      r.appendChild(el('b','',i.title));r.appendChild(el('div','',i.detail));
       const bar=el('div','wact');
       const o=el('button','btn sm','Show '+i.ids[0]);o.type='button';o.addEventListener('click',()=>{select(i.ids[0],true);showTab(MOB?'cal':'3d')});bar.appendChild(o);
       if(i.replan){const b=el('button','btn sm primary adm','Re-plan spot'+(i.replan.length>1?'s':'')+' for '+i.replan.join(', '));b.type='button';
