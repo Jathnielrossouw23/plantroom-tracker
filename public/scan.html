@@ -119,11 +119,11 @@ function confirmStep(u){
   c.appendChild(mk('cnt','Step '+(n+1)+' of '+u.items.length));
   c.appendChild(mk('status',it.label));
   var cb=document.createElement('button');cb.className='go';cb.textContent='Confirm: '+(u.status==='not_started'?'start and ':'')+'step complete';
-  cb.onclick=function(){cb.disabled=true;tap()};c.appendChild(cb);
+  cb.onclick=function(){cb.disabled=true;tap(it.key)};c.appendChild(cb);
   var m=document.createElement('a');m.href='#';m.textContent='Wrong step? Choose it myself';m.onclick=function(ev){ev.preventDefault();checklist(u)};c.appendChild(m);c.appendChild(document.createElement('br'));
   var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
-function tap(){
-  api('/api/tap/'+encodeURIComponent(id),{method:'POST',body:'{}'}).then(function(j){
+function tap(key){
+  api('/api/tap/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify(key?{key:key}:{})}).then(function(j){
     if(!j.ok){finish(j);return}
     if(j.advance){advance();return}
     tapShow(j);

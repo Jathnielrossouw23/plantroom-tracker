@@ -176,11 +176,18 @@ app.post('/api/tap/:id',guard,async(req,res)=>{
     const u=r.rows[0].data,from=statusOf(u),now=new Date().toISOString(),by='phone scan';
     const work=Object.assign({},workOf(u)),pend=WORK.filter(w=>!work[w[0]]);
     if(!['not_started','started','built'].includes(from)||!pend.length)return res.json({ok:true,advance:true,id,status:from});
-    if(u.lastTap&&u.lastTap.at&&Date.now()-new Date(u.lastTap.at).getTime()<10000){
+    const want=String((req.body||{}).key||'');
+    const wantIt=want?WORK.find(w=>w[0]===want):null;
+    if(wantIt&&work[want]){
+      // the confirmed step is already recorded (double tap / double read): report it, do not tick another
+      const nx=pend[0];
+      return res.json({ok:true,repeat:true,id,name:u.name||'',status:from,label:LABEL[from],key:want,step:wantIt[1],idx:WORK.findIndex(w=>w[0]===want)+1,done:WORK.length-pend.length,total:WORK.length,next:nx?{key:nx[0],label:nx[1]}:null});
+    }
+    if(!wantIt&&u.lastTap&&u.lastTap.at&&Date.now()-new Date(u.lastTap.at).getTime()<10000){
       const k=u.lastTap.key,it=WORK.find(w=>w[0]===k),nx=pend[0];
       return res.json({ok:true,repeat:true,id,name:u.name||'',status:from,label:LABEL[from],key:k,step:it?it[1]:'',idx:WORK.findIndex(w=>w[0]===k)+1,done:WORK.length-pend.length,total:WORK.length,next:nx?{key:nx[0],label:nx[1]}:null});
     }
-    const it=pend[0];work[it[0]]={at:now,by};
+    const it=wantIt||pend[0];work[it[0]]={at:now,by};
     const n=WORK.length-pend.length+1;
     let to=from;const next=Object.assign({},u,{work,updatedAt:now,updatedBy:by,lastTap:{key:it[0],at:now}});
     to=n===WORK.length?'built':'started';
@@ -189,7 +196,7 @@ app.post('/api/tap/:id',guard,async(req,res)=>{
     await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),{unit:id,name:u.name||'',work:'Done: '+it[1],by,at:now,note:'workstream done (one-tap scan)'}]);
     if(to!==from)await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'s',{unit:id,name:u.name||'',from,to,site:'',by,at:now,note:to==='built'?'all '+WORK.length+' workstreams done':'workstreams under way'}]);
     ping('plantrooms');ping('events');
-    const nx=pend[1];
+    const nx=WORK.filter(w=>!work[w[0]])[0];
     res.json({ok:true,id,name:u.name||'',status:to,label:LABEL[to],key:it[0],step:it[1],idx:WORK.findIndex(w=>w[0]===it[0])+1,done:n,total:WORK.length,next:nx?{key:nx[0],label:nx[1]}:null});
   }catch(e){console.log('tap',e.message);res.status(500).json({ok:false,msg:'Server error'})}
 });
