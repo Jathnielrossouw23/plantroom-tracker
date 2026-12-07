@@ -1514,9 +1514,15 @@ function drawCranes(){
     ents.push({u,r:fp(s.x,s.z,s.rot?1:0,u.len,u.wid),f:finishOf(u),t:spanOf(u)})});
   const dateTxt=u=>{const sp=spanOf(u);const f=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'});return f(sp[0])+' \u2192 '+f(sp[1]-D1)};
   ents.sort((a,b)=>a.u.id<b.u.id?-1:1);
-  ents.forEach((P,i)=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),css=unitCol(P.u.id),c=new THREE.Color(css);
+  /* plantroom paths that use the same door run side by side in their own lanes instead of on top of each other */
+  const laneBy=new Map(),byDoor=new Map();
+  ents.forEach(P=>{const R=routeOf(P.r),k=DOORS.indexOf(R.door);if(!byDoor.has(k))byDoor.set(k,[]);byDoor.get(k).push({P,R})});
+  byDoor.forEach((arr,k)=>{const d=DOORS[k],W=d?d[1]-d[0]:6,n=arr.length,sp=n>1?Math.min(1.6,Math.max(0.9,(W-1.0)/(n-1))):0;
+    arr.sort((a,b)=>arr[0].R.w==='s'?((a.P.r[0]+a.P.r[1])-(b.P.r[0]+b.P.r[1])):((a.P.r[2]+a.P.r[3])-(b.P.r[2]+b.P.r[3])));
+    arr.forEach((e,j)=>laneBy.set(e.P.u.id,{o:(j-(n-1)/2)*sp,off:(j-(n-1)/2)*0.8}))});
+  ents.forEach((P,i)=>{const bad=ents.some(Q=>boxed(P,Q)),R=routeOf(P.r),css=unitCol(P.u.id),c=new THREE.Color(css),ln_=laneBy.get(P.u.id)||{o:0,off:0};
     const cx=(P.r[0]+P.r[1])/2,cz=(P.r[2]+P.r[3])/2,zd=FLOOR.z0-1.2,y=0.12+i*0.004;
-    const xo=R.w==='e'?FLOOR.x1+1.2:FLOOR.x0-1.2,pts=R.w==='s'?[[R.dx-0.7,zd],[R.dx-0.7,cz],[cx,cz],[R.dx+0.7,cz],[R.dx+0.7,zd]]:[[xo,R.zc-0.7],[cx,R.zc-0.7],[cx,cz],[cx,R.zc+0.7],[xo,R.zc+0.7]];     // in through the door -> in place -> out through the door
+    const xo=R.w==='e'?FLOOR.x1+1.2:FLOOR.x0-1.2,A=0.35,pts=R.w==='s'?[[R.dx+ln_.o-0.4,zd],[R.dx+ln_.o-0.4,cz-A+ln_.off],[cx,cz-A+ln_.off],[cx,cz+A+ln_.off],[R.dx+ln_.o+0.4,cz+A+ln_.off],[R.dx+ln_.o+0.4,zd]]:[[xo,R.zc+ln_.o-0.4],[cx-A+ln_.off,R.zc+ln_.o-0.4],[cx-A+ln_.off,cz],[cx+A+ln_.off,cz],[cx+A+ln_.off,R.zc+ln_.o+0.4],[xo,R.zc+ln_.o+0.4]];     // in through the door -> in place -> out through the door
     const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p[0],y,p[1])));
     const ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:c,transparent:true,opacity:0.95,depthTest:false}));ln.renderOrder=9;craneGroup.add(ln);
     for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<2.2)continue;
