@@ -365,6 +365,7 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
     <div id="cal"><div class="calhd"><span class="calkey"><i style="background:#94a3b8"></i>Planned<i style="background:#2563eb55;border:2px solid #2563eb;box-sizing:border-box"></i>Actual</span><b id="calSum" class="calsum" hidden></b>
       <button class="btn calimp adm" id="calNew" type="button">+ New plantroom</button>
       <button class="btn calimp adm" id="calMake" type="button">Create plantrooms from schedule</button>
+      <label class="btn calimp adm">Import tender schedule<input type="file" id="tenFile" accept=".csv,text/csv" hidden></label>
       <label class="btn calimp adm">Import CSV<input type="file" id="calFile" accept=".csv,text/csv" hidden></label></div>
       <div id="calBody"></div></div>
     <div id="cap"><div class="caphd"><b>Capacity &amp; reports</b>
@@ -445,6 +446,8 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
         <div><label for="dLen">Length (m)</label><input type="text" id="dLen"></div>
         <div><label for="dWid">Width (m)</label><input type="text" id="dWid"></div>
       </div>
+      <label for="dSizeSt">Size status</label><select id="dSizeSt"><option value="est">Estimated (tender / rough)</option><option value="design">Design (from model / GA)</option><option value="conf">Confirmed (fabrication drawing)</option></select>
+      <div id="dSizeNote" class="muted" style="margin-top:4px"></div>
       <button class="btn sm" id="saveSize" style="margin-top:6px">Save size</button>
       <div style="margin-top:10px"><button class="btn sm danger" id="del">Remove plantroom</button></div>
       </details>
@@ -471,6 +474,8 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
         <label for="nJob">Job / project</label><input type="text" id="nJob" placeholder="J-2213">
         <div class="two"><div><label for="nLen">Length (m)</label><input type="text" id="nLen" value="6"></div>
         <div><label for="nWid">Width (m)</label><input type="text" id="nWid" value="3"></div></div>
+        <label for="nSizeSt">Size status</label><select id="nSizeSt"><option value="est">Estimated (tender / rough)</option><option value="design">Design (from model / GA)</option><option value="conf">Confirmed (fabrication drawing)</option></select>
+        <div class="muted" id="nSizeHint" style="margin-top:4px"></div>
         <button class="btn sm primary" id="add" style="margin-top:10px">Add as not started</button>
         <div id="addMsg" class="msg hide"></div>
       </details>
@@ -572,11 +577,27 @@ const cleanId=s=>String(s||'').trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:NaN};
 function setSync(text,cls){const e=$('sync');e.textContent=text;e.className='sync '+(cls||'')}
 setSync('Local only (not shared)','warn');
+/* design-stage sizing: every plantroom has a size status; capacity uses the best size available */
+const SIZE_ST={est:{label:'Estimated',short:'est'},design:{label:'Design',short:'design'},conf:{label:'Confirmed',short:'conf'}};
+/* default footprints by plantroom type (m) - used when a new plantroom has no size yet; overwritten when real sizes arrive */
+const TYPE_SIZES=[[/energy\s*cent/i,10,3.2],[/ashp|heat\s*pump/i,8,3],[/boiler/i,6,3],[/pump|booster|pressur/i,4,2.5],[/chiller/i,8,3],[/plant\s*room|plantroom|plant/i,6,3]];
+function typeSize(txt){const t=String(txt||'');for(const r of TYPE_SIZES)if(r[0].test(t))return {len:r[1],wid:r[2],hit:true};return {len:6,wid:3,hit:false}}
+const footArea=(l,w)=>(l+ALLOW)*(w+ALLOW);
+/* record a size change; flags a material change on a plantroom that is planned or in build (>10% footprint) */
+function sizeChange(u,l,w,st,by){
+  const o=Object.assign({},u),was=footArea(u.len,u.wid),now=footArea(l,w),pct=Math.round((now-was)/was*100);
+  const log=(u.sizeLog||[]).slice(-9);log.push({at:nowIso(),len:l,wid:w,st,by:by||'',was:[u.len,u.wid]});
+  o.sizeLog=log;o.len=l;o.wid=w;o.sizeStatus=st;
+  const live=['not_started','started','built'].includes(u.status)||inWh(u);
+  if(live&&u.sizeStatus&&Math.abs(pct)>=10&&!planOf(u).dflt)o.sizeChg={at:nowIso(),pct,from:[u.len,u.wid],to:[l,w]};
+  return o;
+}
 function norm(u){
   const o=Object.assign({},u);
   if(LEGACY[o.status])o.status=LEGACY[o.status];
   if(!STATUS[o.status])o.status='not_started';
   o.len=num(o.len)>0?num(o.len):6;o.wid=num(o.wid)>0?num(o.wid):3;
+  if(!SIZE_ST[o.sizeStatus])o.sizeStatus='est';
   return o;
 }
 async function saveUnit(u){
@@ -1576,13 +1597,13 @@ function capData(){
 }
 function drawAllCharts(){
   const D=capData(),box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=1600;cv.height=h||420;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
-  const fp=u=>u.id+' · '+capJob(u)+' · '+Math.round(capFoot(u))+' m²';
+  const fp=u=>u.id+' · '+capJob(u)+' · '+Math.round(capFoot(u))+' m²'+(u.sizeStatus==='conf'?'':u.sizeStatus==='design'?' (design size)':' (estimated size)');
   const lab=D.wks.map(weekLab),full=D.wks.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w));
   const pct=D.wk.map(x=>Math.round(x.area/D.A*100));
   let pk=0;pct.forEach((v,i)=>{if(v>pct[pk])pk=i});
   drawChart(mk('cvCapWeek'),{title:'Space capacity by week',labels:lab,full,series:[{name:'Within capacity',color:'#1e5aa8',v:pct.map(v=>Math.min(v,100))},{name:'Over capacity',color:'#ea6a2a',v:pct.map(v=>Math.max(0,v-100))}],stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,ymax:Math.max(130,...pct)+10,
     note:'Peak '+pct[pk]+'% in week '+lab[pk],det:(i)=>[Math.round(D.wk[i].area)+' m² of '+Math.round(D.A)+' m² usable ('+pct[i]+'%)'].concat(D.wk[i].us.slice().sort((a,b)=>capFoot(b)-capFoot(a)).map(u=>fp(u)+' ('+Math.round(capFoot(u)/D.A*100)+'%)')),
-    sub:'Planned footprint incl. '+ALLOW+' m allowance ÷ usable floor '+Math.round(D.A)+' m². Hover a week for the plantrooms in it; click a key to hide a series.'});
+    sub:'Planned footprint incl. '+ALLOW+' m allowance ÷ usable floor '+Math.round(D.A)+' m². '+(()=>{const e=D.wk[pk].us.filter(u=>u.sizeStatus!=='conf'),ea=e.reduce((a,u)=>a+capFoot(u),0);return e.length?'Peak week: '+e.length+' of '+D.wk[pk].us.length+' plantrooms ('+Math.round(ea)+' m²) are not yet confirmed sizes. ':''})()+'Hover a week for the plantrooms in it; click a key to hide a series.'});
   // by project / plantroom / status (selectable)
   const sel=$('cvGrp')||(()=>{const s=document.createElement('select');s.id='cvGrp';s.className='capsel';[['job','Group by project'],['id','Group by plantroom'],['st','Group by status']].forEach(a=>s.appendChild(new Option(a[1],a[0])));s.addEventListener('input',()=>{const cv=$('cvCapProj');cv._hide.clear();drawAllCharts()});return s})();
   const gm=sel.value||'job',gk={job:capJob,id:u=>u.id,st:u=>STATUS[LEGACY[u.status]||u.status].label}[gm];
@@ -1641,6 +1662,8 @@ function capWatch(D){
   [...units.values()].filter(u=>inWh(u)&&now>planOf(u).p1).forEach(u=>items.push(['r',u.id+' is past its planned finish',Math.round((now-planOf(u).p1)/DAY)+' days late and still holding floor space']));
   [...units.values()].filter(u=>u.status==='not_started'&&!planOf(u).dflt&&planOf(u).p0<now+14*DAY).forEach(u=>items.push(['a',u.id+' due to start within 2 weeks',fmtS(planOf(u).p0)+' – needs '+Math.round(capFoot(u))+' m²']));
   [...units.values()].filter(u=>inWh(u)&&planOf(u).p1>=now&&planOf(u).p1<now+14*DAY).forEach(u=>items.push(['g',u.id+' due to leave within 2 weeks',fmtS(planOf(u).p1-DAY)+' – frees '+Math.round(capFoot(u))+' m²']));
+  [...units.values()].filter(u=>u.sizeChg&&now-+new Date(u.sizeChg.at)<14*DAY&&['not_started','started','built'].includes(u.status)).forEach(u=>items.push([Math.abs(u.sizeChg.pct)>=25?'r':'a',u.id+' size changed '+(u.sizeChg.pct>0?'+':'')+u.sizeChg.pct+'%',u.sizeChg.from[0]+'×'+u.sizeChg.from[1]+' → '+u.sizeChg.to[0]+'×'+u.sizeChg.to[1]+' m ('+fmtS(+new Date(u.sizeChg.at))+') – recheck floor space and layout']));
+  const ne=[...units.values()].filter(u=>!planOf(u).dflt&&u.sizeStatus==='est'&&['not_started','started','built'].includes(u.status)&&planOf(u).p0<now+8*WEEK);if(ne.length)items.push(['a',ne.length+' plantroom'+(ne.length>1?'s':'')+' starting within 8 weeks still on estimated sizes',ne.slice(0,8).map(u=>u.id).join(', ')+(ne.length>8?'…':'')+' – chase Design for the model size']);
   const nd=[...units.values()].filter(u=>planOf(u).dflt&&u.status!=='complete'&&u.status!=='on_site').length;if(nd)items.push(['a',nd+' plantroom'+(nd>1?'s have':' has')+' no plan dates','They are not counted in the capacity graphs. Drag a plan bar in the calendar to set dates.']);
   const w=$('capWatch');w.textContent='';w.appendChild(el('h3','','Areas to be aware of in the next few weeks'));
   if(!items.length)w.appendChild(el('div','muted','Nothing flagged: no weeks over capacity, nothing overdue.'));
@@ -2047,7 +2070,8 @@ function renderDetail(){
   $('dLoc').textContent=locText(u)+(t&&!isNaN(t)?' · updated '+t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+(u.updatedBy?' by '+u.updatedBy:''):'')+(u.status==='shipped'&&u.dest&&dueText(u,ensureRoute(u))?' · due about '+dueText(u,ensureRoute(u)):'');
   if(!pendingStatus||pendingStatus.id!==u.id)pendingStatus={id:u.id,status:u.status};
   paintSeg();
-  $('dLen').value=u.len;$('dWid').value=u.wid;
+  $('dLen').value=u.len;$('dWid').value=u.wid;$('dSizeSt').value=u.sizeStatus||'est';
+  $('dSizeNote').textContent=(u.sizeStatus||'est')==='est'?'Estimated size: counts toward space planning but may change.':(u.sizeLog&&u.sizeLog.length?'Last changed '+fmtS(+new Date(u.sizeLog[u.sizeLog.length-1].at)):'');
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
   if(MOB){const d=$('detail');if(d&&!d.classList.contains('hide'))setTimeout(()=>d.scrollIntoView({block:'start'}),50)}
@@ -2110,9 +2134,10 @@ $('placeBtn').addEventListener('click',()=>{
 $('saveSize').addEventListener('click',async()=>{
   const u=units.get(selected);if(!u)return;const l=num($('dLen').value),w=num($('dWid').value);
   if(!(l>0&&w>0&&l<=20&&w<=6)){flash($('scanMsg'),'Enter a length (max 20 m) and width (max 6 m)',false);return}
-  const next=Object.assign({},u,{len:l,wid:w});
+  const st=$('dSizeSt').value;
+  const next=(l!==u.len||w!==u.wid||st!==u.sizeStatus)?sizeChange(u,l,w,st,who):Object.assign({},u);
   if(inWh(u)&&u.pos){const bad=checkSpot(next,u.pos.x,u.pos.z,u.pos.rot);if(bad){flash($('scanMsg'),'Cannot resize here: '+bad,false);return}}
-  await saveUnit(next);flash($('scanMsg'),'Size saved',true);
+  await saveUnit(next);flash($('scanMsg'),next.sizeChg&&next.sizeChg.at===(u.sizeChg&&u.sizeChg.at)?'Size saved':(next.sizeChg?'Size saved – changed '+(next.sizeChg.pct>0?'+':'')+next.sizeChg.pct+'%, flagged on the Capacity watch list':'Size saved'),true);
 });
 $('del').addEventListener('click',async()=>{
   const b=$('del');if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again to confirm removal';return}
@@ -2203,7 +2228,8 @@ $('calMake').addEventListener('click',async()=>{
   for(const p of todo){n++;const id=(SITE_DEF().pfx?SITE_DEF().pfx:'PR-')+String(n).padStart(3,'0');
     const done=p.status==='Complete';
     const run=(p.runs||[]).slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];
-    const u={id,name:p.title.trim(),project:p.id,plan:run?{from:run.from,to:isoD(+new Date(run.to)+6*DAY)}:null,job:p.detail||'',status:done?'complete':'not_started',site:SITE,len:6,wid:3,pos:null,dest:null,completed:done?nowIso():null,updatedAt:nowIso(),updatedBy:who||'schedule'};
+    const ts=typeSize(p.title+' '+(p.detail||'')+' '+(p.scope||''));
+    const u={id,name:p.title.trim(),project:p.id,plan:run?{from:run.from,to:isoD(+new Date(run.to)+6*DAY)}:null,job:p.detail||'',status:done?'complete':'not_started',site:SITE,len:ts.len,wid:ts.wid,sizeStatus:'est',pos:null,dest:null,completed:done?nowIso():null,updatedAt:nowIso(),updatedBy:who||'schedule'};
     await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:u.status,site:'',by:who||'schedule',at:nowIso(),note:'created from schedule'})}
   flash($('scanMsg'),todo.length+' plantrooms created from the schedule',true);
 });
@@ -2228,10 +2254,12 @@ $('add').addEventListener('click',async()=>{
   if(!id){flash(m,'Enter an ID',false);return}
   if(allUnits.has(id)||units.has(id)){flash(m,id+' already exists',false);return}
   if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter a length (max 20 m) and width (max 6 m)',false);return}
-  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,sizeStatus:$('nSizeSt').value||'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
   await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
   flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';select(id,true);
 });
+['nName','nJob'].forEach(i=>$(i).addEventListener('input',()=>{const t=typeSize($('nName').value+' '+$('nJob').value);$('nSizeHint').textContent=t.hit?'Default for this type: '+t.len+' × '+t.wid+' m (estimated). Change it if you know better.':'';if(t.hit&&!$('nLen').dataset.t){$('nLen').value=t.len;$('nWid').value=t.wid}}));
+['nLen','nWid'].forEach(i=>$(i).addEventListener('input',()=>{$('nLen').dataset.t='1'}));
 $('seed').addEventListener('click',async()=>{
   const find=n=>PLACES.find(p=>p[0]===n);const S=n=>({name:n+' site',lat:find(n)[1],lon:find(n)[2]});
   const sizes=[[6,3],[8,3],[6,3],[10,3.2],[6,3],[8,3],[6,3],[7,3],[9,3],[6,3],[8,3],[6,2.5]];
@@ -2423,6 +2451,64 @@ $('calFile').addEventListener('change',async e=>{
     const H={'content-type':'application/json','x-key':window.APP_KEY||''};
     for(const p of prog)await fetch('/api/col/programme/'+encodeURIComponent(p.id),{method:'DELETE',headers:H});
     for(const d of docs)await fetch('/api/col/programme/'+encodeURIComponent(d.id),{method:'PUT',headers:H,body:JSON.stringify(d)});
+  }catch(err){alert('Could not read that file: '+err.message)}
+});
+
+/* ---------- tender schedule import (creates / updates plantrooms with sizes) ---------- */
+function tenParse(text){
+  const rows=parseCsvRows(text).filter(r=>r.some(c=>String(c).trim()));
+  if(rows.length<2)throw new Error('No rows found');
+  const norm_=h=>String(h||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  let hi=rows.findIndex(r=>r.filter(c=>c.trim()).length>=2&&r.some(c=>/len|width|size|dimension|^l$|^w$|\bl\b|\bw\b/.test(norm_(c))));
+  if(hi<0)hi=0;
+  const H=rows[hi].map(norm_),find=(...res)=>{for(const re of res){const i=H.findIndex(h=>re.test(h));if(i>=0)return i}return -1};
+  const C={id:find(/^(id|ref|reference|plantroom id|unit id|pr no|no)$/),name:find(/^(name|plantroom|plant room|description|title|unit|module)$/,/plantroom|plant room|description|title/),
+    job:find(/^(job|project|job no|job number|site|scheme)$/,/project|job|site|scheme/),type:find(/^(type|plantroom type|system|category)$/,/type|system/),
+    len:find(/^(length|len|l|length m|length mm|plan length)$/,/length|^l /),wid:find(/^(width|wid|w|width m|width mm|plan width|depth)$/,/width|depth|^w /),
+    both:find(/size|dimension|footprint|l x w|lxw/),stat:find(/size status|size stage|size basis|status of size|size source|basis/),
+    from:find(/^(start|from|fab start|build start|start date|assembly start)$/,/start|from/),to:find(/^(finish|end|to|complete|despatch|dispatch|finish date|end date|delivery)$/,/finish|despatch|dispatch|end|complete/)};
+  if(C.len<0&&C.both<0)throw new Error('Could not find a Length / Width (or Size) column. Headings found: '+rows[hi].filter(Boolean).join(', '));
+  const getN=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n};
+  const toM=n=>n==null?null:(n>100?Math.round(n)/1000:n);
+  const D=v=>{v=String(v||'').trim();if(!v)return null;let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
+    m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m){let y=+m[3];if(y<100)y+=2000;return y+'-'+String(+m[2]).padStart(2,'0')+'-'+String(+m[1]).padStart(2,'0')}
+    const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};m=v.match(/^(\d{1,2})[ \-]([A-Za-z]{3})[a-z]*[ \-](\d{2,4})$/);
+    if(m){let y=+m[3];if(y<100)y+=2000;return new Date(Date.UTC(y,MON[m[2].toLowerCase()],+m[1])).toISOString().slice(0,10)}return null};
+  const stOf=v=>{const t=norm_(v);if(!t)return null;if(/conf|fab|issued|final|ifc|approved/.test(t))return 'conf';if(/design|model|ga|rev|draw/.test(t))return 'design';if(/est|tender|rough|tbc|budget/.test(t))return 'est';return null};
+  const out=[];
+  rows.slice(hi+1).forEach(r=>{
+    const c=i=>i>=0?String(r[i]||'').trim():'';
+    let l=C.len>=0?toM(getN(c(C.len))):null,w=C.wid>=0?toM(getN(c(C.wid))):null;
+    if((l==null||w==null)&&C.both>=0){const m=c(C.both).match(/([\d.]+)\s*(?:m|mm)?\s*[x×*by]+\s*([\d.]+)/i);if(m){l=toM(+m[1]);w=toM(+m[2])}}
+    const name=c(C.name)||c(C.id);if(!name)return;
+    const ts=typeSize(name+' '+c(C.type)+' '+c(C.job));
+    const have=l>0&&w>0;
+    const from=D(c(C.from)),to=D(c(C.to));
+    out.push({id:c(C.id),name,job:c(C.job),len:have?l:ts.len,wid:have?w:ts.wid,sizeStatus:have?(stOf(c(C.stat))||'est'):'est',fromType:!have,plan:from&&to?{from,to}:null});
+  });
+  if(!out.length)throw new Error('No plantroom rows found under the headings');
+  return out;
+}
+$('tenFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const list=tenParse(await f.text());
+    const mine=[...allUnits.values()];
+    const key=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+    const ex=r=>mine.find(u=>(r.id&&u.id.toLowerCase()===r.id.toLowerCase())||key(u.name)===key(r.name));
+    const upd=list.filter(ex),add=list.filter(r=>!ex(r));
+    if(!confirm('Tender schedule '+f.name+':\n'+add.length+' new plantroom'+(add.length===1?'':'s')+' to create'+(add.filter(r=>r.fromType).length?' ('+add.filter(r=>r.fromType).length+' with a default size for their type)':'')+'\n'+upd.length+' existing to update with the sizes in the file (not touched where a size is already Confirmed).\nContinue?'))return;
+    let n=Math.max(0,...mine.map(u=>{const m=/(\d+)$/.exec(u.id);return m?+m[1]:0})),pf=SITE_DEF().pfx||'PR-',made=0,chg=0;
+    for(const r of list){
+      const u0=ex(r);
+      if(u0){if(u0.sizeStatus==='conf'||r.fromType)continue;
+        const rank={est:0,design:1,conf:2};if(rank[r.sizeStatus]<rank[u0.sizeStatus||'est'])continue;
+        if(r.len===u0.len&&r.wid===u0.wid&&r.sizeStatus===u0.sizeStatus)continue;
+        const nx=sizeChange(u0,r.len,r.wid,r.sizeStatus,who||'tender import');await saveUnit(nx);chg++;continue}
+      n++;const id=r.id||(pf+String(n).padStart(3,'0'));
+      const u={id,name:r.name,job:r.job||'',status:'not_started',site:SITE,len:r.len,wid:r.wid,sizeStatus:r.sizeStatus,plan:r.plan,pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'tender import'};
+      await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'tender import',at:nowIso(),note:'created from tender schedule'});made++}
+    flash($('scanMsg'),made+' created, '+chg+' sizes updated',true);
   }catch(err){alert('Could not read that file: '+err.message)}
 });
 
