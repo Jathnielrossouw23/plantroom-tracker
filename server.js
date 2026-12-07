@@ -128,8 +128,8 @@ app.post('/api/scan/:id',guard,async(req,res)=>{
   }catch(e){console.log('scan',e.message);res.status(500).json({ok:false,msg:'Server error'})}
 });
 
-// work packages: every plantroom is built through eight workstreams, ticked off by phone or dashboard
-const WORK=[['steel','Structural Steel & Base Frame'],['enclosure','Enclosure & Cladding'],['joinery','Joinery & Architectural Fit-Out'],['plant','Major Plant Positioning'],['pipework','Mechanical & Pipework Fabrication'],['lagging','Thermal Insulation & Cladding (Lagging)'],['controls','Electrical, Controls & BMS'],['qa','Quality Assurance, FAT & Dispatch']];
+// work packages: every plantroom is built through the workstreams, ticked off by phone or dashboard
+const WORK=[['steel','Structural Steel & Base Frame'],['enclosure','Enclosure & Cladding'],['joinery','Joinery & Architectural Fit-Out'],['plant','Major Plant Positioning'],['pipework','Mechanical & Pipework Fabrication'],['lagging','Thermal Insulation & Cladding (Lagging)'],['controls','Electrical, Controls & BMS'],['qa','Quality Assurance, FAT & Dispatch'],['wrap','Wrapping & Protection']];
 const normId=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
 const statusOf=u=>LEGACY[u.status]||(LABEL[u.status]?u.status:'not_started');
 const workOf=u=>{if(u.work)return u.work;const w={};if(['built','shipped','on_site','complete'].includes(statusOf(u)))WORK.forEach(([k])=>{w[k]={at:null,by:'earlier'}});return w};
@@ -148,9 +148,10 @@ app.post('/api/work/:id',guard,async(req,res)=>{
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,from=statusOf(u),now=new Date().toISOString(),by=String((req.body||{}).by||'phone scan').slice(0,40);
     const work=Object.assign({},workOf(u));
-    if(done)work[key]={at:now,by};else delete work[key];
+    if(done)work[key]={at:now,by};else{delete work[key]}
     const n=WORK.filter(w=>work[w[0]]).length;
     const next=Object.assign({},u,{work,updatedAt:now,updatedBy:by});
+    if(!done&&u.lastTap&&u.lastTap.key===key)next.lastTap=null;
     let to=from;
     if(['not_started','started','built'].includes(from)){
       to=n===WORK.length?'built':n>0?'started':'not_started';
@@ -159,10 +160,37 @@ app.post('/api/work/:id',guard,async(req,res)=>{
     await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
     await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),
       {unit:id,name:u.name||'',work:(done?'Done: ':'Reopened: ')+item[1],by,at:now,note:done?'workstream done':'workstream reopened'}]);
-    if(to!==from)await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'s',{unit:id,name:u.name||'',from,to,site:'',by,at:now,note:'all workstreams done'===''?'':(to==='built'?'all 8 workstreams done':'workstreams under way')}]);
+    if(to!==from)await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'s',{unit:id,name:u.name||'',from,to,site:'',by,at:now,note:'all workstreams done'===''?'':(to==='built'?'all '+WORK.length+' workstreams done':'workstreams under way')}]);
     ping('plantrooms');ping('events');
     res.json({ok:true,id,status:to,label:LABEL[to],work,done:n,total:WORK.length});
   }catch(e){console.log('work',e.message);res.status(500).json({ok:false,msg:'Server error'})}
+});
+
+// one-tap scan: ticks the next unfinished workstream (in order) and reports where the plantroom is now
+app.post('/api/tap/:id',guard,async(req,res)=>{
+  try{
+    const id=normId(req.params.id);
+    const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
+    if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
+    const u=r.rows[0].data,from=statusOf(u),now=new Date().toISOString(),by='phone scan';
+    const work=Object.assign({},workOf(u)),pend=WORK.filter(w=>!work[w[0]]);
+    if(!['not_started','started','built'].includes(from)||!pend.length)return res.json({ok:true,advance:true,id,status:from});
+    if(u.lastTap&&u.lastTap.at&&Date.now()-new Date(u.lastTap.at).getTime()<10000){
+      const k=u.lastTap.key,it=WORK.find(w=>w[0]===k),nx=pend[0];
+      return res.json({ok:true,repeat:true,id,name:u.name||'',status:from,label:LABEL[from],key:k,step:it?it[1]:'',idx:WORK.findIndex(w=>w[0]===k)+1,done:WORK.length-pend.length,total:WORK.length,next:nx?{key:nx[0],label:nx[1]}:null});
+    }
+    const it=pend[0];work[it[0]]={at:now,by};
+    const n=WORK.length-pend.length+1;
+    let to=from;const next=Object.assign({},u,{work,updatedAt:now,updatedBy:by,lastTap:{key:it[0],at:now}});
+    to=n===WORK.length?'built':'started';
+    if(to!==from){next.status=to;next.lastAdvanceAt=now;if(from==='not_started')next.pos=null;next.completed=null;next.arrived=null}
+    await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
+    await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),{unit:id,name:u.name||'',work:'Done: '+it[1],by,at:now,note:'workstream done (one-tap scan)'}]);
+    if(to!==from)await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+'s',{unit:id,name:u.name||'',from,to,site:'',by,at:now,note:to==='built'?'all '+WORK.length+' workstreams done':'workstreams under way'}]);
+    ping('plantrooms');ping('events');
+    const nx=pend[1];
+    res.json({ok:true,id,name:u.name||'',status:to,label:LABEL[to],key:it[0],step:it[1],idx:WORK.findIndex(w=>w[0]===it[0])+1,done:n,total:WORK.length,next:nx?{key:nx[0],label:nx[1]}:null});
+  }catch(e){console.log('tap',e.message);res.status(500).json({ok:false,msg:'Server error'})}
 });
 
 // geocoding + road routing (public OpenStreetMap services), cached in the database
