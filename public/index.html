@@ -311,6 +311,13 @@ body:not(.admin) .calplan .h{display:none}
 body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob #lay,body.mob #tSet,body.mob #setMenu,body.mob #loading{display:none!important}
 @media (max-width:820px){#stage{height:56vh}}
 
+#warn{position:absolute;inset:0;background:#f4f6f9;display:none;z-index:2;flex-direction:column;padding-top:50px;box-sizing:border-box}
+#warn.on{display:flex}
+#warnBody{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+.wbadge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;line-height:16px;padding:0 3px;background:#dc2626;color:#fff;font:700 11px system-ui;text-align:center;box-sizing:border-box}
+.wbadge.hide{display:none}
+.wact{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+
 </style>
 </head>
 <body>
@@ -345,6 +352,7 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
       <button id="tMap" class="ico" title="Site map" aria-label="Site map" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
       <button id="tCal" class="ico" title="Calendar" aria-label="Calendar" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M13.5 14h3M7.5 17h3"/></svg></button>
       <button id="tCap" class="ico" title="Capacity and reports" aria-label="Capacity and reports" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M4 20V4M4 20h16"/><rect x="7" y="12" width="3" height="8"/><rect x="12" y="8" width="3" height="12"/><rect x="17" y="5" width="3" height="15"/></svg></button>
+      <button id="tWarn" class="ico" title="Warnings" aria-label="Warnings" aria-pressed="false" style="position:relative"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M12 3.5L22 20H2z"/><path d="M12 10v5M12 17.5v1"/></svg><b id="wBadge" class="wbadge hide"></b></button>
       <button id="tMat" class="ico" title="Materials" aria-label="Materials" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="miter" aria-hidden="true"><path d="M3 8l9-4 9 4v8l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v8"/></svg></button>
       <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
@@ -372,6 +380,8 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
       <label>Sheet month <input type="month" id="capM"></label><label>Snapshot <select id="capD"><option value="0">Start of month</option><option value="14">Mid-month</option><option value="-1">End of month</option></select></label>
       <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button><button class="btn sm" id="capAll" type="button">All charts PNG</button></div>
       <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="1600" height="1130"></canvas></div><div id="capCharts"></div></div></div>
+    <div id="warn"><div class="caphd"><b>Warnings</b><span id="warnInfo" style="opacity:.7"></span></div>
+      <div id="warnBody"></div></div>
     <div id="mat"><div class="caphd"><b>Materials</b><span id="matInfo" style="opacity:.7"></span>
       <button class="btn sm adm" id="matNew" type="button">Add item</button><button class="btn sm adm" id="matSeed" type="button" style="display:none">Load default list</button><button class="btn sm" id="matPng" type="button">PNG</button><a class="btn sm adm" id="matNfc" href="/nfc.html" target="_blank" style="text-decoration:none">Write NFC tags</a></div>
       <div id="matBody"><div id="matLow" class="capcard"></div><div id="matList" class="capcard"></div><div id="matUse" class="capcard"></div></div></div>
@@ -650,7 +660,18 @@ let layoutCache={key:'',slots:new Map(),nofit:[]};
 const CRANES=2;
 let laySeed=0,layPreview=false,layBusy=false;
 const D1=864e5,TBUF=3*D1;
-const finishOf=u=>{try{return planOf(u).p1}catch(e){return 0}};
+const finishOf=u=>{try{const p=planOf(u).p1;return inWh(u)?Math.min(p,fcOf(u)):p}catch(e){return 0}};
+/* forecast finish of a plantroom on the floor (ms, rounded to a day so the layout cache stays stable):
+   today once all workstreams are done, earlier than plan when it is running ahead of schedule */
+function fcOf(u){
+  const p=planOf(u),day=Math.floor(Date.now()/864e5)*864e5;
+  if(u.status==='not_started'||p.dflt)return p.p1;
+  const w=workOf(u),n=WORKSTREAMS.length,d=WORKSTREAMS.filter(x=>w[x[0]]).length;
+  if(d>=n)return Math.min(p.p1,day);
+  const el=Date.now()-p.p0;
+  if(d>0&&el>2*864e5){const f=Math.floor((Date.now()+(n-d)/d*el)/864e5)*864e5;if(f<p.p1-2*864e5)return f}
+  return p.p1;
+}
 function spanOf(u){            // when the plantroom takes up floor space: [from, to] in ms
   const now=Date.now();let p;try{p=planOf(u)}catch(e){p={p0:now,p1:now+28*D1}}
   if(u.status==='not_started'){const t0=Math.max(p.p0,now);return [t0,Math.max(p.p1,t0+D1)]}
@@ -663,8 +684,8 @@ const dPos=d=>{const m=(d[0]+d[1])/2,w=dWall(d);return w==='e'?{x:FLOOR.x1,z:m}:
 const doorsIn=h=>DOORS.filter(d=>craneHalf(dPos(d).x)===h);
 const doorCost=(d,cx,cz,zw)=>{const q=dPos(d);return dWall(d)==='s'?Math.abs(cx-q.x)+(cz-FLOOR.z0)*zw:Math.abs(cx-q.x)+Math.abs(cz-q.z)*zw};
 /* exit route: the crane lifts the plantroom, runs it along the warehouse to a door, then out through the door (south or end wall) */
-function routeOf(r){
-  const cx=(r[0]+r[1])/2,cz=(r[2]+r[3])/2,h=craneHalf(cx),dl=doorsIn(h),pool=dl.length?dl:DOORS;
+function routeOf(r,force){
+  const cx=(r[0]+r[1])/2,cz=(r[2]+r[3])/2,h=craneHalf(cx),dl=doorsIn(h),pool=force?[force]:(dl.length?dl:DOORS);
   const d=pool.reduce((a,b)=>doorCost(b,cx,cz,1)<doorCost(a,cx,cz,1)?b:a,pool[0]),q=dPos(d),w=dWall(d);
   if(w==='s'){const hw=(r[1]-r[0])/2,dx=q.x;
     return {door:d,w,dx,h,along:[Math.min(r[0],dx-hw),Math.max(r[1],dx+hw),r[2],r[3]],out:[dx-hw,dx+hw,FLOOR.z0-1,r[2]],pts:[[cx,cz],[dx,cz],[dx,FLOOR.z0-1.2]]}}
@@ -1457,7 +1478,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 function showTab(t){if(MOB&&t==='3d')t='cal';
   tab=t;$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
-  $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
+  $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('warn').classList.toggle('on',t==='warn');$('tWarn').setAttribute('aria-pressed',t==='warn');if(t==='warn')renderWarn();$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
   $('legend3d').classList.toggle('hide',t!=='3d');if(typeof drawCranes==='function')drawCranes();$('lay').style.display=t==='3d'?'flex':'none';$('tl').style.display=t==='3d'?'flex':'none';$('sec').style.display=t==='3d'?'flex':'none';
   if(t==='map'){requestAnimationFrame(()=>{if(!mv.init)fitMap();drawMap()})}
@@ -1469,6 +1490,7 @@ if(MOB){document.body.classList.add('mob');setTimeout(()=>showTab('cal'),0)}
 $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 $('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
+$('tWarn').addEventListener('click',()=>{picker=null;showTab('warn')});
 $('nfcCopy').addEventListener('click',()=>{const i=$('nfcUrl');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{$('nfcCopy').textContent='Copied'},()=>{try{document.execCommand('copy');$('nfcCopy').textContent='Copied'}catch(e){}});setTimeout(()=>{$('nfcCopy').textContent='Copy'},1500)});
 $('tNfc').addEventListener('click',()=>location.href='/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));
 $('tMat').addEventListener('click',()=>{picker=null;showTab('mat')});
@@ -1878,7 +1900,7 @@ function paintWhBox(){
   }
   $('whLabel').textContent=warehouse?'Routes start from: '+(warehouse.label||'set'):'Set the start location to show routes';
 }
-window.__guessDest=guessDest;window.__dbg=()=>({views,camera,controls,DOORS,routeOf,FLOOR,edit,refresh,setCranes});window.__getWh=()=>warehouse;
+window.__guessDest=guessDest;window.__dbg=()=>({views,camera,controls,DOORS,routeOf,FLOOR,edit,refresh,setCranes});window.__getWh=()=>warehouse;window.__units=()=>units;
 let whs={};
 function pickWarehouse(){
   const d=SITE_DEF();const w=(whs[SITE]&&whs[SITE].manual)?whs[SITE]:(d.lat?{lat:d.lat,lon:d.lon,label:d.title}:null);
@@ -2112,7 +2134,8 @@ function paintSeg(){
   $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
-function refresh(){if(typeof paintLay==='function'){paintLay();if(craneOn)drawCranes()}if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
+function refresh(){try{warnBadge()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
+  if(typeof paintLay==='function'){paintLay();if(craneOn)drawCranes()}if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
 function select(id,focus){
   selected=id;pendingStatus=null;refresh();
   const v=views.get(id),u=units.get(id);
@@ -2453,6 +2476,99 @@ $('calFile').addEventListener('change',async e=>{
     for(const d of docs)await fetch('/api/col/programme/'+encodeURIComponent(d.id),{method:'PUT',headers:H,body:JSON.stringify(d)});
   }catch(err){alert('Could not read that file: '+err.message)}
 });
+
+/* ---------- warnings: what stops a plantroom leaving, knock-on effects of schedule changes, early finishers ---------- */
+function looseDate(v){v=String(v||'').trim();if(!v)return null;let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return +new Date(m[0]);
+  m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,+m[2]-1,+m[1])}
+  const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};m=v.match(/^(\d{1,2})[ \-]([A-Za-z]{3})[a-z]*[ \-](\d{2,4})$/);
+  if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,MON[m[2].toLowerCase()],+m[1])}return null}
+const wDoneN=u=>{const w=workOf(u);return WORKSTREAMS.filter(x=>w[x[0]]).length};
+function warnAll(){
+  const L=layout(),now=Date.now(),items=[],ents=[];
+  if(!DOORS.length)return items;
+  units.forEach(u=>{
+    let r=null,phys=false;
+    if(inWh(u)&&u.pos){r=fp(u.pos.x,u.pos.z,u.pos.rot?1:0,u.len,u.wid);phys=true}
+    else if(u.status==='not_started'||inWh(u)){const s=L.slots.get(u.id);if(s&&!s.nofit)r=fp(s.x,s.z,s.rot?1:0,u.len,u.wid)}
+    if(r)ents.push({u,id:u.id,r,phys,f:u.status==='not_started'?finishOf(u):fcOf(u),sched:planOf(u).p1,t:spanOf(u)});
+  });
+  const blocks=(P,Q,R)=>P!==Q&&tOv(P.t,Q.t)&&Q.f>P.f&&(hit(R.out,Q.r,0)||hit(R.along,Q.r,0));
+  const routes0=new Map(ents.map(P=>[P.id,routeOf(P.r)]));      // nearest door
+  const routes=new Map(),bl=new Map();                          // best door: fewest plantrooms in the way, nearest first
+  ents.forEach(P=>{const R0=routes0.get(P.id),ds=doorsIn(R0.h).length?doorsIn(R0.h):DOORS;
+    let best=null;[R0.door].concat(ds.filter(d=>d!==R0.door)).forEach(d=>{const R=d===R0.door?R0:routeOf(P.r,d),b=ents.filter(Q=>blocks(P,Q,R));if(!best||b.length<best.b.length)best={R,b}});
+    routes.set(P.id,best.R);bl.set(P.id,best.b)});
+  const memo=new Map();
+  const leaveAt=(P,st)=>{if(memo.has(P.id))return memo.get(P.id);if(st.has(P.id))return P.f;st.add(P.id);
+    let t=Math.max(P.f,P.phys?now:0);bl.get(P.id).forEach(Q=>{t=Math.max(t,leaveAt(Q,st))});st.delete(P.id);memo.set(P.id,t);return t};
+  ents.forEach(P=>leaveAt(P,new Set()));
+  const desp=P=>{const p=projectOf(P.u);return p&&p.asm?looseDate(p.asm.despatch):null};
+  const open=ids=>ids;
+  // 1. schedule knock-on: a plantroom holding others in
+  const holds=new Map();
+  ents.forEach(P=>{const lv=memo.get(P.id);if(lv>P.f+DAY){bl.get(P.id).forEach(Q=>{if(!holds.has(Q.id))holds.set(Q.id,[]);holds.get(Q.id).push(P)})}});
+  holds.forEach((vs,qid)=>{
+    const Q=ents.find(e=>e.id===qid),worst=Math.max(...vs.map(P=>Math.round((memo.get(P.id)-P.f)/DAY)));
+    const miss=vs.filter(P=>desp(P)&&memo.get(P.id)>desp(P)+DAY);
+    items.push({sev:miss.length||worst>=7?'r':'a',kind:'hold',ids:[qid].concat(vs.map(P=>P.id)),
+      title:qid+' ('+(Q.phys?'in place':'planned')+', out '+fmtS(Q.f)+') is holding up '+vs.length+' plantroom'+(vs.length>1?'s':''),
+      detail:vs.map(P=>P.id+' '+(P.f<P.sched-2*DAY?'ready from '+fmtS(P.f)+' (planned '+fmtS(P.sched)+')':'due out '+fmtS(P.f))+' cannot leave until '+fmtS(memo.get(P.id))+' (+'+Math.round((memo.get(P.id)-P.f)/DAY)+' d)'+(desp(P)&&memo.get(P.id)>desp(P)+DAY?' – misses despatch '+fmtS(desp(P)):'')).join('; ')+'. '+(Q.phys?'It is already in place so nothing is moved: finish or ship '+qid+' first, or change its date.':'It is only planned, so its spot can be re-planned.'),
+      replan:Q.phys?null:[qid]});
+  });
+  // 2. final stage not done / past despatch
+  ents.filter(P=>P.phys).forEach(P=>{
+    const w=workOf(P.u),miss=WORKSTREAMS.filter(x=>!w[x[0]]),days=Math.round((P.sched-now)/DAY);
+    if(miss.length&&days<=7)items.push({sev:days<=2?'r':'a',kind:'work',ids:[P.id],
+      title:P.id+' is due out '+(days<0?Math.abs(days)+' d ago':days===0?'today':'in '+days+' d')+' but '+(miss.length===1?'one workstream is':miss.length+' workstreams are')+' not done',
+      detail:miss.map(x=>x[1]).join(', ')+'. It cannot leave until '+(miss.length===1?'this is':'these are')+' signed off.'});
+    const dd=desp(P);if(dd&&memo.get(P.id)>dd+DAY&&!holds.size)items.push({sev:'r',kind:'desp',ids:[P.id],title:P.id+' will miss its despatch date',detail:'Despatch '+fmtS(dd)+', earliest it can leave '+fmtS(memo.get(P.id))+'.'});
+  });
+  // 3. running ahead of schedule: how can it get out without disturbing plantrooms already in place
+  ents.filter(P=>P.phys&&P.f<P.sched-2*DAY).forEach(P=>{
+    const ahead=Math.round((P.sched-P.f)/DAY),R=routes0.get(P.id),done=wDoneN(P.u)>=WORKSTREAMS.length;
+    const inWay=e=>e!==P&&(hit(R.out,e.r,0)||hit(R.along,e.r,0));
+    const phys=ents.filter(e=>e.phys&&inWay(e)),plan=ents.filter(e=>!e.phys&&inWay(e)&&tOv(P.t,e.t));
+    const when=done?'finished and ready to ship':'running about '+ahead+' d ahead (forecast out '+fmtS(P.f)+', planned '+fmtS(P.sched)+')';
+    const dn=d=>'Door '+(DOORS.indexOf(d)+1);
+    if(!phys.length&&!plan.length){items.push({sev:'g',kind:'early',ids:[P.id],title:P.id+' is '+when,detail:'Its route out through '+dn(R.door)+' is clear. Nothing needs moving to release it early.'});return}
+    const bR=routes.get(P.id),alt=bR.door!==R.door&&!bl.get(P.id).length?bR.door:null;
+    if(alt){items.push({sev:'g',kind:'early',ids:[P.id],title:P.id+' is '+when,detail:'Normal route via '+dn(R.door)+' is blocked by '+phys.concat(plan).map(e=>e.id).join(', ')+', but '+dn(alt)+' is clear. Send it out that way: nothing needs to move.'});return}
+    if(phys.length)items.push({sev:'a',kind:'early',ids:[P.id].concat(phys.map(e=>e.id)),title:P.id+' is '+when+' but is boxed in',
+      detail:'Held in by '+phys.map(e=>e.id+' (already in place, out '+fmtS(e.f)+')').join(', ')+'. Those stay where they are. Earliest '+P.id+' can leave: '+fmtS(memo.get(P.id))+'.'+(plan.length?' Planned spots in the way as well: '+plan.map(e=>e.id).join(', ')+'.':''),
+      replan:plan.length?plan.map(e=>e.id):null});
+    else items.push({sev:'a',kind:'early',ids:[P.id].concat(plan.map(e=>e.id)),title:P.id+' is '+when+' but planned plantrooms would block it',
+      detail:plan.map(e=>e.id).join(', ')+(plan.length>1?' have':' has')+' a planned spot in front of it. They are not in yet, so re-plan those spots before fixing '+P.id+' in position.',replan:plan.map(e=>e.id)});
+  });
+  const rk={r:0,a:1,g:2};items.sort((a,b)=>rk[a.sev]-rk[b.sev]);return items;
+}
+function warnBadge(){
+  const n=warnAll().filter(i=>i.sev!=='g').length,b=$('wBadge');if(!b)return;
+  b.textContent=n;b.classList.toggle('hide',!n);
+}
+async function replanSpots(ids){
+  for(const id of ids){const u=units.get(id);if(u&&u.status==='not_started'&&u.slot){const n=Object.assign({},u);delete n.slot;await saveUnit(n)}}
+  laySeed++;layoutCache={key:'',slots:new Map(),nofit:[]};layPreview=true;
+  layoutCache=layout();
+  // save the new spots right away so the plan holds
+  for(const id of ids){const u=units.get(id),s=u&&layout().slots.get(id);if(u&&s&&!s.nofit)await saveUnit(Object.assign({},u,{slot:{x:Math.round(s.x*100)/100,z:Math.round(s.z*100)/100,rot:s.rot?1:0}}))}
+  layPreview=false;layoutCache={key:'',slots:new Map(),nofit:[]};refresh();
+}
+function renderWarn(){
+  const items=warnAll(),box=$('warnBody');box.textContent='';
+  const nr=items.filter(i=>i.sev==='r').length,na=items.filter(i=>i.sev==='a').length;
+  $('warnInfo').textContent=items.length?nr+' need action · '+na+' to watch · '+items.filter(i=>i.sev==='g').length+' good news':'';
+  if(!items.length){const c=el('div','capcard');c.appendChild(el('div','muted','Nothing flagged: every plantroom has a clear way out on its planned date.'));box.appendChild(c);return}
+  [['r','Needs action'],['a','Keep an eye on'],['g','Running ahead – can go early']].forEach(g=>{
+    const list=items.filter(i=>i.sev===g[0]);if(!list.length)return;
+    const c=el('div','capcard');c.appendChild(el('h3','',g[1]));
+    list.forEach(i=>{const r=el('div','capw '+i.sev);r.appendChild(el('b','',i.title));r.appendChild(el('div','',i.detail));
+      const bar=el('div','wact');
+      const o=el('button','btn sm','Show '+i.ids[0]);o.type='button';o.addEventListener('click',()=>{select(i.ids[0],true);showTab(MOB?'cal':'3d')});bar.appendChild(o);
+      if(i.replan){const b=el('button','btn sm primary adm','Re-plan spot'+(i.replan.length>1?'s':'')+' for '+i.replan.join(', '));b.type='button';
+        b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Re-planning…';try{await replanSpots(i.replan)}catch(e){console.error(e)}renderWarn()});bar.appendChild(b)}
+      r.appendChild(bar);c.appendChild(r)});
+    box.appendChild(c)});
+}
 
 /* ---------- tender schedule import (creates / updates plantrooms with sizes) ---------- */
 function tenParse(text){
