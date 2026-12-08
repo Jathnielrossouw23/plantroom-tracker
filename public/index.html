@@ -308,7 +308,7 @@ body:not(.admin) .calplan .h{display:none}
 .capdl{position:static !important;float:right;margin:0 0 4px 8px}.capcard::after{content:"";display:block;clear:both}
 
 .nfcb input{flex:1;min-width:0;padding:6px;border:1px solid #475569;border-radius:0;font:12px monospace}
-body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob #lay,body.mob #tSet,body.mob #setMenu,body.mob #loading{display:none!important}
+body.mob #sec{display:none!important}
 @media (max-width:820px){#stage{height:56vh}}
 
 #warn{position:absolute;inset:0;background:#f4f6f9;display:none;z-index:2;flex-direction:column;padding-top:50px;box-sizing:border-box}
@@ -332,7 +332,7 @@ body.mob #t3d,body.mob #c,body.mob #sec,body.mob #tl,body.mob #legend3d,body.mob
 #ovw .ovbr i{display:block;height:100%;background:#0d9488}
 #ovw .ovk{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:3px;max-width:300px;margin-left:auto}
 #ovw .ovk i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px}
-@media(max-width:700px){#ovw{bottom:60px;right:6px}#ovw .ovb{display:none}}
+@media(max-width:820px){#ovw{bottom:118px;right:6px}#ovw .ovc{width:72px}#ovw .ovk{display:none}#ovw .ovb{display:none}}
 
 </style>
 </head>
@@ -869,7 +869,7 @@ const scanSite=siteForm($('scanSiteWrap')),detSite=siteForm($('dSiteWrap'));
 /* ---------- three.js scene ---------- */
 const canvas=$('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,matchMedia('(max-width:820px)').matches?1.5:2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();
 (function(){const c=document.createElement('canvas');c.width=2;c.height=256;const x=c.getContext('2d'),gr=x.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#f6f8fa');gr.addColorStop(1,'#d9dfe6');x.fillStyle=gr;x.fillRect(0,0,2,256);scene.background=new THREE.CanvasTexture(c);scene.fog=null})();
@@ -1077,7 +1077,6 @@ function dimModel(){
 }
 function loadModel(site){
   const tok=++modelTok;
-  if(MOB){$('loading').classList.add('hide');return}
   if(modelScene){scene.remove(modelScene);modelScene.traverse(o=>{if(o.geometry)o.geometry.dispose()});modelScene=null}
   layers.roof=[];layers.walls=[];
   $('loading').textContent='Loading '+site.tab+' model…';$('loading').classList.remove('hide');
@@ -1544,7 +1543,7 @@ toggle($('tZone'),on=>{zoneGroup.visible=on});
 $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.pos);controls.target.copy(HOME.target);focusT=null});
 
 /* ---------- tabs ---------- */
-function showTab(t){if(MOB&&t==='3d')t='cal';
+function showTab(t){
   tab=t;try{paintOvw()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('warn').classList.toggle('on',t==='warn');$('tWarn').setAttribute('aria-pressed',t==='warn');if(t==='warn')renderWarn();$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
@@ -1555,7 +1554,7 @@ function showTab(t){if(MOB&&t==='3d')t='cal';
   if(t==='3d'&&!placing&&!picker)banner('');
 }
 $('t3d').addEventListener('click',()=>{picker=null;showTab('3d')});
-if(MOB){document.body.classList.add('mob');setTimeout(()=>showTab('cal'),0)}
+if(MOB){document.body.classList.add('mob')}
 $('tMap').addEventListener('click',()=>showTab('map'));
 $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 $('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
@@ -2642,7 +2641,7 @@ function renderWarn(){
     list.forEach(i=>{const r=el('div','capw '+i.sev);const tb=el('div','wttl');[...new Set(i.ids)].forEach(id=>{const k=el('span','wkey');const sw=el('i','');sw.style.background=unitCol(id);k.appendChild(sw);k.appendChild(document.createTextNode(id));tb.appendChild(k)});r.appendChild(tb);
       r.appendChild(el('b','',i.title));r.appendChild(el('div','',i.detail));
       const bar=el('div','wact');
-      const o=el('button','btn sm','Show '+i.ids[0]);o.type='button';o.addEventListener('click',()=>{select(i.ids[0],true);showTab(MOB?'cal':'3d')});bar.appendChild(o);
+      const o=el('button','btn sm','Show '+i.ids[0]);o.type='button';o.addEventListener('click',()=>{select(i.ids[0],true);showTab('3d')});bar.appendChild(o);
       if(i.replan){const b=el('button','btn sm primary adm','Re-plan spot'+(i.replan.length>1?'s':'')+' for '+i.replan.join(', '));b.type='button';
         b.addEventListener('click',async()=>{b.disabled=true;b.textContent='Re-planning…';try{await replanSpots(i.replan)}catch(e){console.error(e)}renderWarn()});bar.appendChild(b)}
       r.appendChild(bar);c.appendChild(r)});
