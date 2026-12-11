@@ -201,6 +201,14 @@ app.post('/api/work/:id',guard,async(req,res)=>{
 });
 
 
+async function savePhoto(unit,data){
+  const m=/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(data||''));if(!m||m[1].length>700000)return null;
+  const pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  await pool.query("insert into docs(col,id,data) values('qaphotos',$1,$2)",[pid,{unit,img:data,at:new Date().toISOString()}]);return pid}
+app.get('/api/qaphoto/:pid',guard,async(req,res)=>{
+  try{const r=await pool.query("select data from docs where col='qaphotos' and id=$1",[String(req.params.pid).replace(/[^a-z0-9]/gi,'')]);
+    if(!r.rows.length)return res.status(404).end();const m=/^data:image\/jpeg;base64,(.+)$/.exec(r.rows[0].data.img||'');if(!m)return res.status(404).end();
+    res.set('content-type','image/jpeg');res.set('cache-control','private, max-age=86400');res.send(Buffer.from(m[1],'base64'))}catch(e){res.status(500).end()}});
 app.post('/api/qa/:id',guard,async(req,res)=>{
   try{
     const id=normId(req.params.id),b=req.body||{},act=String(b.action||''),by=String(b.by||'phone scan').slice(0,40),via=b.via==='scan'?'scan':'dashboard';
@@ -219,7 +227,8 @@ app.post('/api/qa/:id',guard,async(req,res)=>{
     }else if(act==='defect'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});const d=raise(note,null);log='QA defect raised '+d.id+': '+note}
     else{
       const d=defects.find(x=>x.id===b.defectId);if(!d)return res.status(404).json({ok:false,msg:'No such defect'});
-      if(act==='fix'){if(d.status!=='open')return res.status(409).json({ok:false,msg:'Defect '+d.id+' is not open'});d.status='fixed';d.fixed={at:now,by,note};log='QA defect '+d.id+' corrected, awaiting re-check'+(note?' ('+note+')':'')}
+      if(act==='photo'){const pid=await savePhoto(id,b.photo);if(!pid)return res.status(400).json({ok:false,msg:'Photo not accepted'});d.photo=pid;log='Photo added to QA defect '+d.id}
+      else if(act==='fix'){if(d.status!=='open')return res.status(409).json({ok:false,msg:'Defect '+d.id+' is not open'});const pid=await savePhoto(id,b.photo);if(!pid)return res.status(400).json({ok:false,msg:'Take a photo of the corrected defect first'});d.status='fixed';d.fixed={at:now,by,note,photo:pid};log='QA defect '+d.id+' corrected, photo recorded, awaiting re-check'+(note?' ('+note+')':'');log='QA defect '+d.id+' corrected, awaiting re-check'+(note?' ('+note+')':'')}
       else if(act==='reopen'){if(d.status==='closed')return res.status(409).json({ok:false,msg:'Already closed'});d.status='open';d.reopened={at:now,by,note};log='QA defect '+d.id+' still faulty on re-check'+(note?' ('+note+')':'')}
       else if(act==='verify'){
         if(via!=='scan')return res.status(409).json({ok:false,msg:'The re-check must be recorded by scanning the plantroom barcode or NFC tag'});

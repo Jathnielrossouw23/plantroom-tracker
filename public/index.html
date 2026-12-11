@@ -348,6 +348,7 @@ body.mob #sec{display:none!important}
 .qab{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}.qawarn{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:6px 8px;border-radius:6px;font-size:12px;margin:6px 0}
 .qad{border-left:4px solid #b91c1c;background:#fef2f2;padding:6px 8px;margin:6px 0;font-size:12px}.qad.fixed{border-color:#d97706;background:#fffbeb}
 .qac{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:12px}.qac .tx{flex:1}.qac.pass .tx{opacity:.7}.qac.fail .tx{color:#991b1b;font-weight:600}
+.qph{width:64px;height:64px;object-fit:cover;border-radius:6px;margin:4px 6px 0 0;border:1px solid var(--line)}
 
 </style>
 </head>
@@ -2290,6 +2291,7 @@ function renderDetail(){
 const QA_CHECKS=[['dims','Overall size and dimensions to drawing'],['steel','Steelwork and welds inspected'],['plant','Plant positioned and fixed to drawing'],['pipe_test','Pipework pressure test'],['pipe_id','Pipework labelled, flow direction marked'],['lagging','Insulation and cladding complete'],['elec','Electrical tests: insulation, continuity, earth'],['fat','Controls and BMS factory acceptance test'],['finish','Finish, paint and cleanliness'],['labels','Nameplates, labels and O&M data']];
 const qaIdx=()=>WORKSTREAMS.findIndex(x=>x[0]==='qa');
 function qaInfo(u){const q=u.qa||{},ck=q.checks||{},df=q.defects||[];return {ck,df,open:df.filter(d=>d.status!=='closed'),passed:QA_CHECKS.filter(c=>ck[c[0]]&&ck[c[0]].res==='pass').length}}
+function pickPhotoD(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.setAttribute('capture','environment');i.onchange=()=>{const f=i.files&&i.files[0];if(!f)return;const img=new Image(),url=URL.createObjectURL(f);img.onload=()=>{const s=Math.min(1,1280/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);cb(cv.toDataURL('image/jpeg',0.7))};img.src=url};i.click()}
 function qaCall(u,body){body.by='dashboard';return fetch('/api/qa/'+encodeURIComponent(u.id),{method:'POST',headers:{'content-type':'application/json','x-key':window.APP_KEY||''},body:JSON.stringify(body)}).then(r=>r.json()).then(j=>{if(!j.ok)alert(j.msg||'Not saved');return j}).catch(()=>alert('No connection'))}
 function renderWork(u){
   const box=$('dWork');box.textContent='';const w=workOf(u),n=WORKSTREAMS.filter(x=>w[x[0]]).length,Q=qaInfo(u),qi=qaIdx();
@@ -2308,7 +2310,8 @@ function renderWork(u){
   if(Q.open.length)qb.appendChild(el('div','qawarn','Cannot move on: each defect must be corrected, then re-checked by scanning the barcode or NFC tag.'));
   Q.open.forEach(d=>{const r=el('div','qad '+d.status);r.appendChild(el('b','',d.id+' · '+d.text));
     r.appendChild(el('div','muted',d.status==='fixed'?'Corrected'+(d.fixed&&d.fixed.note?': '+d.fixed.note:'')+' · waiting for the re-check scan':'Open since '+fmtT(d.raised.at)+' · '+(d.raised.by||'')));
-    if(d.status==='open'){const b=el('button','btn sm','Record correction');b.type='button';b.addEventListener('click',()=>{const nt=prompt('What was done to correct it?','');if(nt===null)return;qaCall(u,{action:'fix',defectId:d.id,note:nt})});r.appendChild(b)}
+    const pr=el('div','');[d.photo&&['Defect',d.photo],d.fixed&&d.fixed.photo&&['Corrected',d.fixed.photo]].filter(Boolean).forEach(p=>{const a=el('a','');a.href='/api/qaphoto/'+p[1]+'?k='+encodeURIComponent(window.APP_KEY||'');a.target='_blank';const im=el('img','qph');im.src=a.href;im.title=p[0];a.appendChild(im);pr.appendChild(a)});r.appendChild(pr);
+    if(d.status==='open'){const b=el('button','btn sm','Photo of corrected defect');b.type='button';b.addEventListener('click',()=>pickPhotoD(p=>{const nt=prompt('What was done to correct it? (optional)','');qaCall(u,{action:'fix',defectId:d.id,note:nt||'',photo:p})}));r.appendChild(b)}
     qb.appendChild(r)});
   QA_CHECKS.forEach(c=>{const k=Q.ck[c[0]],r=el('div','qac'+(k?' '+k.res:''));
     r.appendChild(el('span','tx',c[1]));r.appendChild(el('span','dt2',k?(k.res==='pass'?'✓ '+fmtT(k.at):'✕ failed'):''));

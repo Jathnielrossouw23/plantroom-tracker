@@ -27,6 +27,7 @@ body{display:flex;align-items:center;justify-content:center;text-align:center;pa
 .cnt{font-size:15px;opacity:.9;margin:2px 0 4px}
 a{color:#fff;opacity:.85;display:inline-block;margin-top:28px;font-size:15px}
 .qd{padding:8px 4px;text-align:left}.qt{font-weight:700}.qs{font-size:13px;opacity:.85;margin:2px 0 6px}.qc{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.2);text-align:left}.qc span{flex:1}.qc small{display:block;opacity:.8}.qc.ok{opacity:.8}.qc.bad{background:rgba(0,0,0,.2)}.sm{display:inline-block;padding:8px 12px;font-size:14px;width:auto;margin:4px 6px 4px 0}
+.qph{width:84px;height:84px;object-fit:cover;border-radius:8px;margin:4px 6px 4px 0;border:2px solid rgba(255,255,255,.6)}
 </style></head><body><div id="c"><div class="tick">…</div><div class="status" style="font-size:40px">Updating</div></div>
 <script>
 (function(){
@@ -140,6 +141,13 @@ function confirmStep(u){
   var m=document.createElement('a');m.href='#';m.textContent='Wrong step? Choose it myself';m.onclick=function(ev){ev.preventDefault();checklist(u)};c.appendChild(m);c.appendChild(document.createElement('br'));
   var a=document.createElement('a');a.href='/?k='+encodeURIComponent(k);a.textContent='Open dashboard';c.appendChild(a)}
 
+
+function pickPhoto(cb,cancel){var i=document.createElement('input');i.type='file';i.accept='image/*';i.setAttribute('capture','environment');
+  i.onchange=function(){var f=i.files&&i.files[0];if(!f){cancel&&cancel();return}var img=new Image(),u=URL.createObjectURL(f);
+    img.onload=function(){var s=Math.min(1,1280/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cb(cv.toDataURL('image/jpeg',0.7))};
+    img.onerror=function(){alert('Could not read that photo');cancel&&cancel()};img.src=u};
+  i.click()}
+function thumb(pid,label){var a=document.createElement('a');a.href='/api/qaphoto/'+pid+'?k='+encodeURIComponent(k);a.target='_blank';var im=document.createElement('img');im.src=a.href;im.alt=label;im.title=label;im.className='qph';a.appendChild(im);return a}
 function qpost(body){body.via='scan';return api('/api/qa/'+encodeURIComponent(id),{method:'POST',body:JSON.stringify(body)})}
 function reload(){return api('/api/unit/'+encodeURIComponent(id)).then(function(u){if(!u.ok){finish(u);return}route(u)})}
 function btn(cls,txt,fn){var b=document.createElement('button');b.className=cls;b.textContent=txt;b.onclick=function(){b.disabled=true;fn(b)};return b}
@@ -153,8 +161,10 @@ function qaScreen(u){
   var ds=q.defects.filter(function(d){return d.status!=='closed'});
   ds.forEach(function(d){var box=document.createElement('div');box.className='cl';var h=document.createElement('div');h.className='qd';
     h.appendChild(mk('qt',d.id+' · '+d.text));h.appendChild(mk('qs',d.status==='fixed'?'Corrected – now re-check it and confirm':'Open – needs correcting'));
-    if(d.status==='open')h.appendChild(btn('go sm','Record correction',function(b){var n=prompt('What was done to correct it?','');if(n===null){b.disabled=false;return}act({action:'fix',defectId:d.id,note:n},b)}));
-    else{h.appendChild(btn('go sm','Re-check OK: close defect',function(b){act({action:'verify',defectId:d.id},b)}));
+    var ph=document.createElement('div');if(d.photo)ph.appendChild(thumb(d.photo,'Defect'));if(d.fixed&&d.fixed.photo)ph.appendChild(thumb(d.fixed.photo,'Corrected'));h.appendChild(ph);
+    if(d.status==='open'){h.appendChild(btn('go sm','Photo of corrected defect \u2192 record correction',function(b){pickPhoto(function(p){var n=prompt('What was done to correct it? (optional)','');act({action:'fix',defectId:d.id,note:n||'',photo:p},b)},function(){b.disabled=false})}));
+      if(!d.photo)h.appendChild(btn('ud sm','Add photo of the defect',function(b){pickPhoto(function(p){act({action:'photo',defectId:d.id,photo:p},b)},function(){b.disabled=false})}))}
+    if(d.status==='fixed'){h.appendChild(btn('go sm','Re-check OK: close defect',function(b){act({action:'verify',defectId:d.id},b)}));
       h.appendChild(btn('ud sm','Still faulty',function(b){var n=prompt('What is still wrong?','');if(n===null){b.disabled=false;return}act({action:'reopen',defectId:d.id,note:n},b)}))}
     box.appendChild(h);c.appendChild(box)});
   var box=document.createElement('div');box.className='cl';
