@@ -274,16 +274,79 @@ app.get('/api/geocode',guard,async(req,res)=>{
     res.json(v);
   }catch(e){console.log('geocode',e.message);res.json(null)}
 });
+/* ---- road routes with restrictions: OSRM routes (fastest + alternatives), OpenStreetMap height / width / weight limits along each, and a compliant detour when the fastest route has a limit the load cannot pass ---- */
+const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function limNum(v,kind){v=String(v||'').trim().toLowerCase();if(!v||/^(none|default|no|unsigned|below_default)$/.test(v))return null;
+  let m=v.match(/^(\d+)\s*'\s*(\d+)?/);if(m)return kind==='w'?null:(+m[1]*0.3048+(+m[2]||0)*0.0254);   // feet and inches
+  m=v.match(/^([\d.,]+)\s*(m|t|kg|st)?/);if(!m)return null;let n=parseFloat(m[1].replace(',','.'));if(!isFinite(n))return null;
+  if(kind==='kg'){if(m[2]==='kg')n/=1000;else if(m[2]==='st')n*=0.9072;}   // weight limits in tonnes
+  return n}
+function densify(coords,step){const o=[];for(let k=0;k<coords.length;k++){const p=[coords[k][1],coords[k][0]];o.push(p);if(k){const a=[coords[k-1][1],coords[k-1][0]],n=Math.floor(hav(a,p)/step);for(let s=1;s<n;s++)o.push([a[0]+(p[0]-a[0])*s/n,a[1]+(p[1]-a[1])*s/n])}}return o}
+function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=hav(p,poly[k]);if(d<best)best=d}return best}
+function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
+async function limitsAlong(coords,load){
+  const pts=sampleRoute(coords,250);if(pts.length<2)return {ok:true,fails:[]};
+  const poly=pts.slice(0,700),around=poly.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
+  const sel=k=>'way(around:14,'+around+')["'+k+'"];node(around:14,'+around+')["'+k+'"];';
+  const q='[out:json][timeout:40];('+sel('maxheight')+sel('maxwidth')+sel('maxweight')+');out tags geom;';
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+  if(!r.ok)throw new Error('overpass '+r.status);const j=await r.json();const fails=[];const dense=densify(coords,12);
+  (j.elements||[]).forEach(e=>{
+    const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;
+    const near=pos.filter(p=>distToPoly(p,dense)<=16);
+    if(e.type==='way'&&near.length<2)return;if(!near.length)return;           // a road crossing over or under the route is not on it
+    const mid=near[Math.floor(near.length/2)];
+    [['maxheight','h',load.h,'height'],['maxwidth','w',load.w,'width'],['maxweight','kg',load.kg,'weight']].forEach(([tag,kd,need,kind])=>{
+      if(tg[tag]==null||!(need>0))return;if(tg['hgv:conditional']&&tag==='maxweight')return;
+      const lim=limNum(tg[tag],kd==='kg'?'kg':kd);if(lim==null)return;
+      if(need>lim)fails.push({lat:mid[0],lon:mid[1],kind,limit:lim,load:need,name:tg.name||tg.ref||'',bridge:!!tg.bridge||tg.tunnel==='yes'||tg.man_made==='bridge'});
+    });
+  });
+  // one marker per spot
+  const out=[];fails.forEach(f=>{if(!out.some(o=>o.kind===f.kind&&hav([o.lat,o.lon],[f.lat,f.lon])<60))out.push(f)});
+  return {ok:true,fails:out};
+}
+async function osrm(pts,alt){
+  const path=pts.map(p=>p[1]+','+p[0]).join(';');
+  const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+path+'?overview=full&geometries=geojson&alternatives='+(alt?3:'false'),{headers:{'user-agent':UA}});
+  const j=await r.json();return (j&&j.routes)||[]}
+const thin=(c,n)=>{if(c.length<=n)return c;const o=[],s=(c.length-1)/(n-1);for(let k=0;k<n;k++)o.push(c[Math.round(k*s)]);return o};
+async function roadRoute(f,t,load){
+  const T0=Date.now(),cand=[];
+  const add=async(rt,label)=>{let lim;try{lim=await limitsAlong(rt.geometry.coordinates,load)}catch(e){lim=null}
+    cand.push({label,distance:rt.distance,duration:rt.duration,coords:thin(rt.geometry.coordinates,500),fails:lim?lim.fails:null,checked:!!lim,full:rt.geometry.coordinates})};
+  const base=await osrm([f,t],true);if(!base.length)return null;
+  for(const rt of base.slice(0,3)){await add(rt,'osrm');if(Date.now()-T0>35000)break}
+  let good=cand.find(c=>c.checked&&!c.fails.length);
+  // no clean route among the alternatives: detour round the restriction through a via point either side of it
+  if(!good&&cand[0].checked&&cand[0].fails.length&&load&&Date.now()-T0<30000){
+    const fp=cand[0].fails[0],p=[fp.lat,fp.lon];let tries=0;
+    outer:for(const off of [2500,5000,9000]){
+      const a=cand[0].full,k=Math.max(1,Math.min(a.length-1,a.findIndex(c=>hav([c[1],c[0]],p)<80)));const A=a[k-1],B=a[Math.min(a.length-1,k+1)];
+      const dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,dLat=off/111320,dLon=off/(111320*Math.cos(p[0]*Math.PI/180));
+      for(const sgn of [1,-1]){if(++tries>5||Date.now()-T0>40000)break outer;
+        const via=[p[0]+ny*sgn*dLat*1,p[1]+nx*sgn*dLon*1];let rts;try{rts=await osrm([f,via,t],false)}catch(e){continue}
+        if(!rts.length)continue;await add(rts[0],'detour');const c=cand[cand.length-1];if(c.checked&&!c.fails.length){good=c;break outer}}
+    }
+  }
+  const prim=cand[0];
+  const strip=c=>c?{distance:c.distance,duration:c.duration,coords:c.coords,fails:c.fails,checked:c.checked}:null;
+  const unchecked=cand.some(c=>!c.checked);
+  return {distance:prim.distance,duration:prim.duration,coords:prim.coords,fails:prim.fails,checked:prim.checked,
+          alt:good&&good!==prim?strip(good):null,noClear:!good&&cand.every(c=>c.checked)&&prim.fails&&prim.fails.length>0,
+          partial:unchecked,load}
+}
 app.get('/api/route',guard,async(req,res)=>{
   const f=String(req.query.from||'').split(',').map(Number),t=String(req.query.to||'').split(',').map(Number);
   if(f.length!==2||t.length!==2||[...f,...t].some(x=>!isFinite(x)))return res.json(null);
-  const key='route:'+[...f,...t].map(x=>x.toFixed(4)).join(',');
+  const num=k=>{const v=parseFloat(req.query[k]);return isFinite(v)&&v>0?Math.round(v*10)/10:0};
+  const load={h:num('h'),w:num('w'),kg:num('kg')};
+  const key='route2:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg;
   try{
-    const v=await cached(key,async()=>{
-      const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+f[1]+','+f[0]+';'+t[1]+','+t[0]+'?overview=simplified&geometries=geojson',{headers:{'user-agent':UA}});
-      const j=await r.json();const rt=j&&j.routes&&j.routes[0];
-      return rt?{distance:rt.distance,duration:rt.duration,coords:rt.geometry.coordinates}:null;
-    });
+    const hit=await pool.query("select data from docs where col='_cache' and id=$1",[key]);
+    if(hit.rows.length)return res.json(hit.rows[0].data);
+    const v=await roadRoute(f,t,load);
+    if(v&&!v.partial)await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
     res.json(v);
   }catch(e){console.log('route',e.message);res.json(null)}
 });

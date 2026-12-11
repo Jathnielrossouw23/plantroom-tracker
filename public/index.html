@@ -1976,14 +1976,18 @@ function destOf(u){
     queued(()=>guessDest(u),400).then(g=>{guesses.set(u.id,g||false);if(tab==='map')drawMap()})}
   const g=guesses.get(u.id);return g||null;
 }
-function routeKey(u){const d=destOf(u);return warehouse&&d?[warehouse.lat,warehouse.lon,d.lat,d.lon].map(x=>(+x).toFixed(4)).join(','):''}
+const TRAILER_H=1.0;     // deck height of the low-loader the plantroom sits on (m)
+function loadOf(u){const hg=+u.hgt||0,w=Math.min(+u.wid||0,+u.len||0)||(+u.wid||+u.len||0);return {h:hg?Math.round((hg+TRAILER_H)*10)/10:0,w:w?Math.round(w*10)/10:0}}
+function routeKey(u){const d=destOf(u);if(!(warehouse&&d))return '';const l=loadOf(u);return [warehouse.lat,warehouse.lon,d.lat,d.lon].map(x=>(+x).toFixed(4)).join(',')+'|'+l.h+'|'+l.w}
 function ensureRoute(u){
   const key=routeKey(u);if(!key)return null;
   const cur=routes.get(u.id);if(cur&&cur.key===key)return cur;
   const rec={key,state:'loading'};routes.set(u.id,rec);
   const dd=destOf(u);
-  queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon),150).then(r=>{
-    if(r&&r.coords){rec.state='ok';rec.km=r.distance/1000;rec.min=r.duration/60*HGV_FACTOR;rec.coords=r.coords}else rec.state='none';
+  const ld=loadOf(u);rec.load=ld;
+  queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon+(ld.h?'&h='+ld.h:'')+(ld.w?'&w='+ld.w:'')),150).then(r=>{
+    if(r&&r.coords){rec.state='ok';rec.km=r.distance/1000;rec.min=r.duration/60*HGV_FACTOR;rec.coords=r.coords;rec.fails=r.fails||[];rec.checked=!!r.checked;rec.noClear=!!r.noClear;rec.partial=!!r.partial;
+      if(r.alt){rec.alt={km:r.alt.distance/1000,min:r.alt.duration/60*HGV_FACTOR,coords:r.alt.coords}}}else rec.state='none';
     if(tab==='map')drawMap();else renderList();
   });
   return rec;
@@ -2041,6 +2045,24 @@ function sitePins(){
   return [...g.values()];
 }
 let popKey=null;
+function restrNote(u,rt){
+  const d=el('div','muted');const ld=rt.load||loadOf(u);
+  if(!ld.h&&!ld.w){d.textContent='Add the plantroom height / width to check the road route for restrictions';return d}
+  const lt='Load '+(ld.h?ld.h+' m high (incl. trailer)':'')+(ld.h&&ld.w?', ':'')+(ld.w?ld.w+' m wide':'');
+  if(!rt.checked){d.textContent=lt+' · restriction check unavailable, try again later';return d}
+  if(!(rt.fails||[]).length){d.style.color='#166534';d.textContent=lt+' · no height / width limits found on the route'+(rt.partial?' (some alternatives unchecked)':'');return d}
+  d.style.color='#991b1b';d.textContent=lt+' · '+rt.fails.length+' restriction'+(rt.fails.length>1?'s':'')+' on the fastest route: '+rt.fails.map(restrText).join('; ')+'. '+(rt.alt?'Green dashed detour avoids them (+'+Math.max(0,Math.round(rt.alt.km-rt.km))+' km).':rt.noClear?'No clear alternative found: plan an escort or a different delivery approach.':'');return d}
+const kindTxt={height:'Height limit',width:'Width limit',weight:'Weight limit'};
+const restrText=f=>(kindTxt[f.kind]||'Limit')+' '+(f.kind==='weight'?f.limit+' t':f.limit.toFixed(1)+' m')+(f.name?' ('+f.name+')':'');
+function drawRestr(svg,u,rt){
+  if(rt.alt&&rt.alt.coords){let d='';rt.alt.coords.forEach((c,i)=>{const [x,y]=P(c[0],c[1]);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)});
+    svg.appendChild(svgEl('path',{d,fill:'none',stroke:'#16a34a','stroke-width':4,'stroke-dasharray':'9 6','stroke-linecap':'round','stroke-linejoin':'round',opacity:0.9}))}
+  (rt.fails||[]).forEach(f=>{const [x,y]=P(f.lon,f.lat);const g=svgEl('g',{style:'cursor:pointer'});
+    g.appendChild(svgEl('circle',{cx:x,cy:y,r:10,fill:'#dc2626',stroke:'#fff','stroke-width':2.5}));
+    const t=svgEl('text',{x:x,y:y+4,'text-anchor':'middle',fill:'#fff','font-size':12,'font-weight':800});t.textContent='!';g.appendChild(t);
+    const lb=svgEl('text',{x:x+14,y:y+4,fill:'#991b1b','font-size':11,'font-weight':700,stroke:'#fff','stroke-width':3,'paint-order':'stroke'});lb.textContent=u.id+': '+restrText(f)+' vs '+(f.kind==='height'?f.load+' m':f.kind==='width'?f.load+' m':'')+(rt.alt?' · detour shown':rt.noClear?' · no clear alternative':'');g.appendChild(lb);
+    g.addEventListener('pointerdown',e=>e.stopPropagation());svg.appendChild(g)});
+}
 function drawMapNow(){
   const svg=$('svg');const {w,h}=mapSize();svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.textContent='';
   svg.appendChild(svgEl('rect',{x:0,y:0,width:w,height:h,fill:'#cfe3f2'}));
@@ -2054,14 +2076,14 @@ function drawMapNow(){
   if(warehouse)[...units.values()].filter(u=>['not_started','started','built'].includes(u.status)).forEach(u=>{
     const dd=destOf(u);if(!dd)return;const rt=ensureRoute(u);
     if(rt&&rt.state==='ok'){let d='';rt.coords.forEach((c,i)=>{const [x,y]=P(c[0],c[1]);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)});
-      svg.appendChild(svgEl('path',{d,fill:'none',stroke:'#2563eb','stroke-width':5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.18}))}
+      svg.appendChild(svgEl('path',{d,fill:'none',stroke:rt.fails&&rt.fails.length?'#dc2626':'#2563eb','stroke-width':5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:rt.fails&&rt.fails.length?0.4:0.18}));drawRestr(svg,u,rt)}
     const [x,y]=P(dd.lon,dd.lat);
     svg.appendChild(svgEl('circle',{cx:x,cy:y,r:6,fill:'#2563eb','fill-opacity':0.18,stroke:'#2563eb','stroke-opacity':0.45,'stroke-width':1.5}));
   });
   [...units.values()].filter(u=>u.status==='shipped'&&u.dest&&warehouse).forEach(u=>{
     const rt=ensureRoute(u);
     if(rt&&rt.state==='ok'){let d='';rt.coords.forEach((c,i)=>{const [x,y]=P(c[0],c[1]);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)});
-      svg.appendChild(svgEl('path',{d,fill:'none',stroke:'#2563eb','stroke-width':3.5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.85}))}
+      svg.appendChild(svgEl('path',{d,fill:'none',stroke:rt.fails&&rt.fails.length?'#dc2626':'#2563eb','stroke-width':3.5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.85}));drawRestr(svg,u,rt)}
     else{const [x1,y1]=P(warehouse.lon,warehouse.lat),[x2,y2]=P(u.dest.lon,u.dest.lat);
       svg.appendChild(svgEl('line',{x1,y1,x2,y2,stroke:'#2563eb','stroke-width':2.5,'stroke-dasharray':'6 5',opacity:0.7}))}
   });
@@ -2093,6 +2115,7 @@ function showPop(p){
     const it=el('div','it');it.appendChild(el('b',null,u.id));it.appendChild(document.createTextNode(' '+dispName(u)+(u.job?' · '+u.job:'')));
     if(p.kind==='shipped'){const rt=ensureRoute(u);
       it.appendChild(el('div','muted',!warehouse?'Set the warehouse location to see the route':rt&&rt.state==='ok'?fmtDist(rt.km)+' · about '+fmtDur(rt.min)+' by lorry · due about '+dueText(u,rt):rt&&rt.state==='loading'?'Working out the route…':'No road route found (straight line shown)'));
+      if(rt&&rt.state==='ok')it.appendChild(restrNote(u,rt));
       if(u.dest&&u.dest.guessed)it.appendChild(el('div','muted','Site found from the plantroom name: '+(u.dest.label||u.dest.name)))}
     if(p.kind==='complete'&&u.completed&&u.completed.at){const t=new Date(u.completed.at);if(!isNaN(t))it.appendChild(el('div','muted','Completed '+t.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})))}
     it.addEventListener('click',()=>{select(u.id,false)});pop.appendChild(it);
