@@ -1264,7 +1264,15 @@ function decorate(v,u){
   [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(c=>bxm(v.yelM,c[0]*(L/2-0.5),H+0.42,c[1]*(W/2-0.5),0.28,0.28,0.12,'lugs'));
   // wrapping & protection: white shrink-wrap over the whole module with the company mark on both long sides
   bxm(v.wrapM,0,H/2+0.02,0,L+0.16,H+0.1,W+0.16,'wrap');
-  [1,-1].forEach(sg=>{const m=new THREE.Mesh(PLANE,v.wrapLogo);m.userData.part='wrap';const w=Math.min(4.6,L*0.5);m.scale.set(w,w/WRAP_AR,1);m.position.set(sg>0?L*0.12:-L*0.12,H*0.62,sg*(W/2+0.09));if(sg<0)m.rotation.y=Math.PI;d.add(m)});
+  {const lg=(x,y,z,w,ry,rx)=>{const m=new THREE.Mesh(PLANE,v.wrapLogo);m.userData.part='wrap';m.scale.set(w,w/WRAP_AR,1);m.position.set(x,y,z);if(ry)m.rotation.y=ry;if(rx)m.rotation.x=rx;d.add(m)};
+    // full cover: the company mark repeated along both long sides (two rows on tall modules), on both ends and on the roof
+    const sw=Math.min(3.4,L*0.42),n=Math.max(1,Math.floor(L/(sw*1.35))),rows=H>=3.2?[H*0.3,H*0.72]:[H*0.58];
+    for(let k=0;k<n;k++){const x=(k-(n-1)/2)*(L/n);rows.forEach((y,ri)=>{const xx=x+(ri%2?L/n*0.18:0);[1,-1].forEach(sg=>lg(xx,y,sg*(W/2+0.09),sw,sg<0?Math.PI:0))})}
+    const ew=Math.min(W*0.82,3.2);[1,-1].forEach(sg=>rows.forEach(y=>lg(sg*(L/2+0.09),y,0,ew,sg>0?Math.PI/2:-Math.PI/2)));
+    const rw=Math.min(W*0.8,L*0.4,3.4),rn=Math.max(1,Math.floor(L/(rw*1.5)));for(let k=0;k<rn;k++)lg((k-(rn-1)/2)*(L/rn),H+0.09,0,rw,0,-Math.PI/2);
+    // shrink-wrap strapping bands and the overlap seam
+    const sn=Math.max(2,Math.round(L/1.6));for(let k=0;k<sn;k++)bxm(v.strapM,(k-(sn-1)/2)*(L/sn)+L/(2*sn)*0,H/2+0.02,0,0.05,H+0.14,W+0.2,'wrap');
+    bxm(v.strapM,0,H+0.09,0,L+0.18,0.02,0.04,'wrap')}
   // second, smaller access door on the far side
   if(L>=5&&W>=2)plane(v.doorLeaf,0.9,2.0,L*0.3,1.45,-1);
 }
@@ -1285,10 +1293,10 @@ function ensureView(u){
   const dec=new THREE.Group();g.add(dec);
   const steel=new THREE.MeshStandardMaterial({color:0x3b4452,roughness:0.5,metalness:0.6,transparent:true});dm.push(steel);
   const pipeF=new THREE.MeshStandardMaterial({color:0xc2410c,roughness:0.4,metalness:0.6,transparent:true}),pipeR=new THREE.MeshStandardMaterial({color:0x1d4ed8,roughness:0.4,metalness:0.6,transparent:true}),lagM=new THREE.MeshStandardMaterial({color:0xd9dde2,roughness:0.85,metalness:0.05,transparent:true});const flashM=new THREE.MeshStandardMaterial({color:0x2b3036,roughness:0.5,metalness:0.5,transparent:true}),tankM=new THREE.MeshStandardMaterial({color:0xa9c1d8,roughness:0.45,metalness:0.35,transparent:true}),pheM=new THREE.MeshStandardMaterial({color:0xd4dbe3,roughness:0.3,metalness:0.8,transparent:true}),pheF=new THREE.MeshStandardMaterial({color:0x1d4ed8,roughness:0.5,metalness:0.4,transparent:true}),boxM=new THREE.MeshStandardMaterial({color:0xe5e7eb,roughness:0.5,metalness:0.2,transparent:true}),trayM=new THREE.MeshStandardMaterial({color:0x9ca3af,roughness:0.5,metalness:0.6,transparent:true}),yelM=new THREE.MeshStandardMaterial({color:0xfacc15,roughness:0.5,metalness:0.3,transparent:true}),grnM=new THREE.MeshStandardMaterial({color:0x16a34a,roughness:0.5,metalness:0.2,transparent:true});dm.push(pipeF,pipeR,lagM,flashM,tankM,pheM,pheF,boxM,trayM,yelM,grnM);
-  const wrapM=new THREE.MeshStandardMaterial({color:0xf3f6f9,roughness:0.8,metalness:0,transparent:true,opacity:0.97}),wrapLogo=new THREE.MeshBasicMaterial({map:WRAP_TEX,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});dm.push(wrapM,wrapLogo);
+  const wrapM=new THREE.MeshStandardMaterial({color:0xf3f6f9,roughness:0.8,metalness:0,transparent:true,opacity:0.97}),wrapLogo=new THREE.MeshBasicMaterial({map:WRAP_TEX,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});const strapM=new THREE.MeshStandardMaterial({color:0x374151,roughness:0.6,metalness:0.1});dm.push(wrapM,wrapLogo);
   const label=textSprite(u.id,{size:44,fg:'#1f2933',bg:'rgba(255,255,255,0.92)',height:0.95});label.userData.id=u.id;g.add(label);
   unitGroup.add(g);
-  v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,pipeF,pipeR,lagM,flashM,tankM,pheM,pheF,boxM,trayM,yelM,grnM,wrapM,wrapLogo,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
+  v={group:g,truck,mat,mesh,edges,label,det,dm,dec,seamMat,louvre,doorLeaf,doorFrame,steel,pipeF,pipeR,lagM,flashM,tankM,pheM,pheF,boxM,trayM,yelM,grnM,wrapM,wrapLogo,strapM,dkey:'',target:null,fresh:true};views.set(u.id,v);return v;
 }
 const shippedOff=u=>0;
 function sync3d(){
