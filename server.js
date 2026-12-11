@@ -88,6 +88,7 @@ app.post('/api/scan/:id',guard,async(req,res)=>{
       return res.json({ok:true,repeat:true,id,name:u.name||'',to:from,label:LABEL[from],msg:id+' was just updated'});
     const g=body.gps&&isFinite(body.gps.lat)&&isFinite(body.gps.lon)?body.gps:null;
     if((nx==='on_site'||nx==='complete')&&!g)return res.json({ok:true,needGps:true,id,name:u.name||'',to:nx,label:LABEL[nx]});
+    if(nx==='shipped'&&qaOpen(u).length)return res.json({ok:false,msg:qaOpen(u).length+' open QA defect(s). Correct and re-check them before sending for delivery.'});
     const now=new Date().toISOString();
     const placed=nx==='on_site'&&!!body.placed;
     if(nx==='started'||nx==='built'){
@@ -133,6 +134,19 @@ const WORK=[['steel','Structural Steel & Base Frame'],['enclosure','Enclosure & 
 const normId=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
 const statusOf=u=>LEGACY[u.status]||(LABEL[u.status]?u.status:'not_started');
 const workOf=u=>{if(u.work)return u.work;const w={};if(['built','shipped','on_site','complete'].includes(statusOf(u)))WORK.forEach(([k])=>{w[k]={at:null,by:'earlier'}});return w};
+
+/* ---- Quality assurance: recorded checks + defects. Defects block QA and everything after it (and sending for delivery) until corrected and re-checked by a scan ---- */
+const QA_CHECKS=[['dims','Overall size and dimensions to drawing'],['steel','Steelwork and welds inspected'],['plant','Plant positioned and fixed to drawing'],['pipe_test','Pipework pressure test'],['pipe_id','Pipework labelled, flow direction marked'],['lagging','Insulation and cladding complete'],['elec','Electrical tests: insulation, continuity, earth'],['fat','Controls and BMS factory acceptance test'],['finish','Finish, paint and cleanliness'],['labels','Nameplates, labels and O&M data']];
+const qaOf=u=>{const q=u.qa||{};return {checks:q.checks||{},defects:q.defects||[]}};
+const qaOpen=u=>qaOf(u).defects.filter(d=>d.status!=='closed');
+const qaPassed=u=>{const c=qaOf(u).checks;return QA_CHECKS.filter(([k])=>c[k]&&c[k].res==='pass').length};
+const QA_IDX=WORK.findIndex(w=>w[0]==='qa');
+function qaGate(u,key){      // message if this step may not be recorded yet, else null
+  const idx=WORK.findIndex(w=>w[0]===key);if(idx<QA_IDX)return null;
+  const o=qaOpen(u);if(o.length)return o.length+' open QA defect'+(o.length>1?'s':'')+': correct each one, then scan the plantroom again to re-check it';
+  if(idx>=QA_IDX&&qaPassed(u)<QA_CHECKS.length)return 'Record every QA check first ('+qaPassed(u)+' of '+QA_CHECKS.length+' passed)';
+  return null}
+const qaView=u=>{const q=qaOf(u);return {checks:QA_CHECKS.map(([key,label])=>Object.assign({key,label},q.checks[key]||{})),defects:q.defects,passed:qaPassed(u),total:QA_CHECKS.length,open:qaOpen(u).length}};
 function looseDate(v){v=String(v||'').trim();if(!v)return null;let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return +new Date(m[0]);
   m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,+m[2]-1,+m[1])}
   const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};m=v.match(/^(\d{1,2})[ \-]([A-Za-z]{3})[a-z]*[ \-](\d{2,4})$/);
@@ -155,7 +169,7 @@ app.get('/api/unit/:id',guard,async(req,res)=>{
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,st=statusOf(u);
     let est=null;try{est=await estDelivery(u)}catch(e){}
-    res.json({ok:true,id,name:u.name||'',status:st,label:LABEL[st],work:workOf(u),items:WORK.map(([key,label])=>({key,label})),est,dest:u.dest&&u.dest.name||''});
+    res.json({ok:true,id,name:u.name||'',status:st,label:LABEL[st],work:workOf(u),items:WORK.map(([key,label])=>({key,label})),est,dest:u.dest&&u.dest.name||'',qa:qaView(u)});
   }catch(e){res.status(500).json({ok:false,msg:'Server error'})}
 });
 app.post('/api/work/:id',guard,async(req,res)=>{
@@ -166,6 +180,7 @@ app.post('/api/work/:id',guard,async(req,res)=>{
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,from=statusOf(u),now=new Date().toISOString(),by=String((req.body||{}).by||'phone scan').slice(0,40);
     if(done&&from==='not_started'&&by==='dashboard')return res.status(409).json({ok:false,msg:'Scan the plantroom into place before ticking steps'});
+    if(done){const g=qaGate(u,key);if(g)return res.status(409).json({ok:false,qaBlocked:true,msg:g})}
     const work=Object.assign({},workOf(u));
     if(done)work[key]={at:now,by};else{delete work[key]}
     const n=WORK.filter(w=>work[w[0]]).length;
@@ -183,6 +198,41 @@ app.post('/api/work/:id',guard,async(req,res)=>{
     ping('plantrooms');ping('events');
     res.json({ok:true,id,status:to,label:LABEL[to],work,done:n,total:WORK.length});
   }catch(e){console.log('work',e.message);res.status(500).json({ok:false,msg:'Server error'})}
+});
+
+
+app.post('/api/qa/:id',guard,async(req,res)=>{
+  try{
+    const id=normId(req.params.id),b=req.body||{},act=String(b.action||''),by=String(b.by||'phone scan').slice(0,40),via=b.via==='scan'?'scan':'dashboard';
+    const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
+    if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
+    const u=r.rows[0].data,now=new Date().toISOString(),q=qaOf(u),checks=Object.assign({},q.checks),defects=q.defects.map(d=>Object.assign({},d));
+    const note=String(b.note||'').trim().slice(0,300);let log='';
+    const newId=()=>'D'+(defects.reduce((m,d)=>Math.max(m,+String(d.id).slice(1)||0),0)+1);
+    const raise=(text,check)=>{const d={id:newId(),check:check||null,text,raised:{at:now,by},status:'open'};defects.push(d);return d};
+    if(act==='check'){
+      const c=QA_CHECKS.find(x=>x[0]===b.key);if(!c)return res.status(400).json({ok:false,msg:'Unknown check'});
+      if(b.res==='fail'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});checks[c[0]]={res:'fail',at:now,by,note};
+        if(!defects.some(d=>d.check===c[0]&&d.status!=='closed'))raise(c[1]+': '+note,c[0]);log='QA check failed: '+c[1]+' ('+note+')'}
+      else{const cur=checks[c[0]];if(cur&&cur.res==='fail')return res.status(409).json({ok:false,msg:'This check failed. Correct the defect and re-check it by scanning the plantroom.'});
+        checks[c[0]]={res:'pass',at:now,by,note};log='QA check passed: '+c[1]}
+    }else if(act==='defect'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});const d=raise(note,null);log='QA defect raised '+d.id+': '+note}
+    else{
+      const d=defects.find(x=>x.id===b.defectId);if(!d)return res.status(404).json({ok:false,msg:'No such defect'});
+      if(act==='fix'){if(d.status!=='open')return res.status(409).json({ok:false,msg:'Defect '+d.id+' is not open'});d.status='fixed';d.fixed={at:now,by,note};log='QA defect '+d.id+' corrected, awaiting re-check'+(note?' ('+note+')':'')}
+      else if(act==='reopen'){if(d.status==='closed')return res.status(409).json({ok:false,msg:'Already closed'});d.status='open';d.reopened={at:now,by,note};log='QA defect '+d.id+' still faulty on re-check'+(note?' ('+note+')':'')}
+      else if(act==='verify'){
+        if(via!=='scan')return res.status(409).json({ok:false,msg:'The re-check must be recorded by scanning the plantroom barcode or NFC tag'});
+        if(d.status!=='fixed')return res.status(409).json({ok:false,msg:'Record the correction of '+d.id+' first'});
+        d.status='closed';d.verified={at:now,by};if(d.check)checks[d.check]={res:'pass',at:now,by,note:'re-checked after '+d.id};log='QA defect '+d.id+' re-checked by scan and closed'}
+      else return res.status(400).json({ok:false,msg:'Unknown action'})}
+    const next=Object.assign({},u,{qa:{checks,defects},updatedAt:now,updatedBy:by});
+    // a defect raised after QA was ticked takes QA (and later steps) back off until it is cleared
+    await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
+    await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),{unit:id,name:u.name||'',work:log,by,at:now,note:'quality assurance'}]);
+    ping('plantrooms');ping('events');
+    res.json({ok:true,qa:qaView(next)});
+  }catch(e){console.log('qa',e.message);res.status(500).json({ok:false,msg:'Server error'})}
 });
 
 // one-tap scan: ticks the next unfinished workstream (in order) and reports where the plantroom is now
@@ -205,7 +255,9 @@ app.post('/api/tap/:id',guard,async(req,res)=>{
       const k=u.lastTap.key,it=WORK.find(w=>w[0]===k),nx=pend[0];
       return res.json({ok:true,repeat:true,id,name:u.name||'',status:from,label:LABEL[from],key:k,step:it?it[1]:'',idx:WORK.findIndex(w=>w[0]===k)+1,done:WORK.length-pend.length,total:WORK.length,next:nx?{key:nx[0],label:nx[1]}:null});
     }
-    const it=wantIt||pend[0];work[it[0]]={at:now,by};
+    const it=wantIt||pend[0];
+    {const g=qaGate(u,it[0]);if(g)return res.status(409).json({ok:false,qaBlocked:true,msg:g})}
+    work[it[0]]={at:now,by};
     const n=WORK.length-pend.length+1;
     let to=from;const next=Object.assign({},u,{work,updatedAt:now,updatedBy:by,lastTap:{key:it[0],at:now}});
     to=n===WORK.length?'built':'started';
