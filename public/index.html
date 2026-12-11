@@ -385,7 +385,7 @@ body.mob #sec{display:none!important}
       <span><i class="dot" style="background:#0d9488"></i>Built (ready)</span>
     </div>
     <div id="editBar" class="hide"><div id="editInfo"></div><div class="erow">
-      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDoor" class="btn">+ Door</button><button id="eRot" class="btn" disabled>Rotate door</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
+      <button id="eAdd" class="btn">+ No-go zone</button><button id="eDoor" class="btn">+ Door</button><button id="eRot" class="btn" disabled>Rotate door</button><button id="eDoorH" class="btn" disabled>Door height limit</button><button id="eDel" class="btn" disabled>Delete zone</button><button id="eReset" class="btn">Reset to model</button>
       <button id="eCancel" class="btn">Cancel</button><button id="eSave" class="btn pri">Save area</button></div>
       <div class="muted" id="eHelp">Drag the green dots to match the real usable floor and the blue dots to set where trucks park outside. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.</div></div>
     <div id="banner" class="banner hide"></div>
@@ -477,6 +477,7 @@ body.mob #sec{display:none!important}
         <div><label for="dLen">Length (m)</label><input type="text" id="dLen"></div>
         <div><label for="dWid">Width (m)</label><input type="text" id="dWid"></div>
       </div>
+      <div style="margin-top:6px"><label for="dHgt">Height (m, for door / headroom checks)</label><input type="text" id="dHgt" placeholder="optional"></div>
       <label for="dSizeSt">Size status</label><select id="dSizeSt"><option value="est">Estimated (tender / rough)</option><option value="design">Design (from model / GA)</option><option value="conf">Confirmed (fabrication drawing)</option></select>
       <div id="dSizeNote" class="muted" style="margin-top:4px"></div>
       <button class="btn sm" id="saveSize" style="margin-top:6px">Save size</button>
@@ -505,6 +506,7 @@ body.mob #sec{display:none!important}
         <label for="nJob">Job / project</label><input type="text" id="nJob" placeholder="J-2213">
         <div class="two"><div><label for="nLen">Length (m)</label><input type="text" id="nLen" value="6"></div>
         <div><label for="nWid">Width (m)</label><input type="text" id="nWid" value="3"></div></div>
+        <label for="nHgt">Height (m, optional)</label><input type="text" id="nHgt" placeholder="for door / headroom checks">
         <label for="nSizeSt">Size status</label><select id="nSizeSt"><option value="est">Estimated (tender / rough)</option><option value="design">Design (from model / GA)</option><option value="conf">Confirmed (fabrication drawing)</option></select>
         <div class="muted" id="nSizeHint" style="margin-top:4px"></div>
         <button class="btn sm primary" id="add" style="margin-top:10px">Add as not started</button>
@@ -1389,7 +1391,7 @@ const gPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 function groundPt(e){const r=canvas.getBoundingClientRect();const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);const rc=new THREE.Raycaster();rc.setFromCamera(m,camera);const p=new THREE.Vector3();return rc.ray.intersectPlane(gPlane,p)?p:null}
 function editInfo(){const W=FLOOR.x1-FLOOR.x0,D=FLOOR.z1-FLOOR.z0,uw=W-2*WALL_MARGIN,ud=D-2*WALL_MARGIN,nog=OBST.reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0);
   $('editInfo').textContent='Floor '+W.toFixed(1)+' × '+D.toFixed(1)+' m · usable '+Math.max(0,uw*ud-nog).toFixed(0)+' m² after the '+WALL_MARGIN+' m wall margin and '+OBST.length+' no-go zone'+(OBST.length===1?'':'s');
-  $('eDel').disabled=edit.sel<0&&edit.dsel<0;$('eRot').disabled=edit.dsel<0}
+  $('eDel').disabled=edit.sel<0&&edit.dsel<0;$('eRot').disabled=edit.dsel<0;$('eDoorH').disabled=edit.dsel<0}
 function rebuildHandles(){
   while(handleGroup.children.length){const c=handleGroup.children[0];handleGroup.remove(c);c.geometry.dispose()}
   const add=(x,z,keys,kind,col,r)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r||0.55,16,12),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95}));m.position.set(x,0.4,z);m.renderOrder=20;m.userData={keys,kind};handleGroup.add(m);return m};
@@ -1443,6 +1445,7 @@ window.addEventListener('pointerup',()=>{
 });
 $('eAdd').addEventListener('click',()=>{edit.adding=!edit.adding;$('eAdd').classList.toggle('on',edit.adding);$('eHelp').textContent=edit.adding?'Drag a rectangle on the floor to mark the no-go zone.':'Drag the green dots to match the real usable floor. Use + No-go zone, then drag on the floor to mark pillars, plant or storage you cannot use.'});
 $('eDoor').addEventListener('click',()=>{DOORS.push([snap1(FLOOR.x1-12),snap1(FLOOR.x1-5)]);edit.dsel=DOORS.length-1;edit.sel=-1;editRedraw();refresh();$('eHelp').textContent='Drag the orange dots along the south wall to place the door. Delete removes it.'});
+$('eDoorH').addEventListener('click',()=>{const d=DOORS[edit.dsel];if(!d)return;const v=prompt('Maximum height through this door, in metres (blank = no limit)',d[2]||'');if(v===null)return;const n=parseFloat(String(v).replace(',','.'));if(n>0)d[2]=n;else d.length=2;editRedraw();refresh()});
 $('eRot').addEventListener('click',()=>{const d=DOORS[edit.dsel];if(!d)return;const w=dWall(d),n=w==='s'?'e':w==='e'?'w':'s',wd=Math.max(1.5,d[1]-d[0]),m=w==='s'?(d[0]+d[1])/2:null;
   if(n==='s'){const c=FLOOR.x1-8;d[0]=snap1(c-wd/2);d[1]=d[0]+wd}else if(w==='s'){d[0]=snap1(FLOOR.z0+2);d[1]=d[0]+wd}
   if(n==='s')d.length=2;else d[2]=n;editRedraw();refresh();$('eHelp').textContent='Door is now on the '+(n==='s'?'south':n==='e'?'east':'west')+' wall. Drag the orange dots along it.'});
@@ -1594,8 +1597,25 @@ function drawCranes(){
     for(let k=0;k<pts.length-1;k++){const a=pts[k],b=pts[k+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<2.2)continue;
       const m=new THREE.Mesh(new THREE.ConeGeometry(0.4,1.0,10),new THREE.MeshBasicMaterial({color:c,depthTest:false}));
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx/len,0,dz/len));m.position.set((a[0]+b[0])/2,y+0.05,(a[1]+b[1])/2);m.renderOrder=10;craneGroup.add(m)}
+    /* obstructions on this plantroom's route: plantrooms in the way and fixed obstacles, highlighted on the map in this plantroom's colour */
+    const rect=(r,col,op,yy,ro)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(r[1]-r[0],r[3]-r[2]),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,depthTest:false,side:THREE.DoubleSide}));m.rotation.x=-Math.PI/2;m.position.set((r[0]+r[1])/2,yy,(r[2]+r[3])/2);m.renderOrder=ro;craneGroup.add(m)};
+    const frame=(r,col,yy,ro)=>{const g2=new THREE.BufferGeometry().setFromPoints([[r[0],r[2]],[r[1],r[2]],[r[1],r[3]],[r[0],r[3]],[r[0],r[2]]].map(p=>new THREE.Vector3(p[0],yy,p[1])));const l=new THREE.Line(g2,new THREE.LineBasicMaterial({color:col,depthTest:false}));l.renderOrder=ro;craneGroup.add(l)};
+    const ixr=(p,q)=>{const r=[Math.max(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[2],q[2]),Math.min(p[3],q[3])];return r[1]-r[0]>0.05&&r[3]-r[2]>0.05?r:null};
+    const blockers=ents.filter(Q=>boxed(P,Q)),names=[];
+    blockers.forEach((Q,j)=>{const g=0.12*(i%4);rect(Q.r,0xdc2626,0.22,y-0.02,6);frame([Q.r[0]-g,Q.r[1]+g,Q.r[2]-g,Q.r[3]+g],c,y+0.03,12);names.push(Q.u.id)});
+    OBST.concat(KEEP_CLEAR).forEach(o=>{const lab=o[4]||'Obstruction',walk=/walkway/i.test(lab);
+      const hi=ixr(R.out,o)||ixr(R.along,o);if(!hi)return;
+      rect(hi,walk?0xf59e0b:0xdc2626,walk?0.3:0.42,y-0.01,7);frame(hi,c,y+0.03,12);
+      if(!walk){names.push(lab);const t2=textSprite('⚠ '+lab+' → '+P.u.id,{size:30,fg:'#fff',bg:css,height:0.8});t2.position.set((hi[0]+hi[1])/2,UNIT_H+0.8+(i%3)*0.9,(hi[2]+hi[3])/2);craneGroup.add(t2)}});
+    /* width and height limits at the door: the plantroom has to fit through the opening */
+    {const d=R.door,dw=d?d[1]-d[0]:0,uw=R.w==='s'?P.r[1]-P.r[0]:P.r[3]-P.r[2],lim=[];
+      if(d&&uw+0.6>dw)lim.push('door '+dw.toFixed(1)+' m wide, needs '+(uw+0.6).toFixed(1)+' m');
+      if(d&&d[2]&&P.u.hgt&&P.u.hgt>d[2])lim.push('door max height '+d[2]+' m, unit is '+P.u.hgt+' m');
+      if(lim.length){const dr=R.w==='s'?[d[0],d[1],FLOOR.z0-1.6,FLOOR.z0]:R.w==='e'?[FLOOR.x1,FLOOR.x1+1.6,d[0],d[1]]:[FLOOR.x0-1.6,FLOOR.x0,d[0],d[1]];
+        rect(dr,0xdc2626,0.5,y+0.02,8);frame(dr,c,y+0.04,12);const t3=textSprite('⚠ '+P.u.id+': '+lim[0],{size:30,fg:'#fff',bg:'#b91c1c',height:0.8});t3.position.set((dr[0]+dr[1])/2,UNIT_H+0.6,(dr[2]+dr[3])/2);craneGroup.add(t3);lim.forEach(x=>names.push(x))}}
+    P.obs=names;
     const dot=new THREE.Mesh(new THREE.CircleGeometry(0.5,16),new THREE.MeshBasicMaterial({color:bad?0xdc2626:c,depthTest:false}));dot.rotation.x=-Math.PI/2;dot.position.set(cx,y+0.02,cz);dot.renderOrder=11;craneGroup.add(dot);
-    const t=textSprite((bad?'\u26A0 ':'')+P.u.id+'  '+dateTxt(P.u),{size:36,fg:'#fff',bg:bad?'#dc2626':css,height:1.0});t.position.set(cx,UNIT_H+2.3,cz);craneGroup.add(t)});
+    const t=textSprite((bad||names.length?'\u26A0 ':'')+P.u.id+'  '+dateTxt(P.u)+(names.length?'  \u00B7 blocked by '+names.slice(0,2).join(', ')+(names.length>2?' +'+(names.length-2):''):''),{size:36,fg:'#fff',bg:bad||names.length?'#dc2626':css,height:1.0});t.position.set(cx,UNIT_H+2.3,cz);craneGroup.add(t)});
 }
 /* ---------- section views: a plan cut at head height and a cross cut that slides along the warehouse ---------- */
 const clipH=new THREE.Plane(new THREE.Vector3(0,-1,0),1.7),clipV=new THREE.Plane(new THREE.Vector3(-1,0,0),0);let secFlip=false;
@@ -2167,7 +2187,7 @@ function renderDetail(){
   $('dLoc').textContent=locText(u)+(t&&!isNaN(t)?' · updated '+t.toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+(u.updatedBy?' by '+u.updatedBy:''):'')+(u.status==='shipped'&&u.dest&&dueText(u,ensureRoute(u))?' · due about '+dueText(u,ensureRoute(u)):'');
   if(!pendingStatus||pendingStatus.id!==u.id)pendingStatus={id:u.id,status:u.status};
   paintSeg();
-  $('dLen').value=u.len;$('dWid').value=u.wid;$('dSizeSt').value=u.sizeStatus||'est';
+  $('dLen').value=u.len;$('dWid').value=u.wid;$('dHgt').value=u.hgt||'';$('dSizeSt').value=u.sizeStatus||'est';
   $('dSizeNote').textContent=(u.sizeStatus||'est')==='est'?'Estimated size: counts toward space planning but may change.':(u.sizeLog&&u.sizeLog.length?'Last changed '+fmtS(+new Date(u.sizeLog[u.sizeLog.length-1].at)):'');
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
@@ -2237,6 +2257,7 @@ $('saveSize').addEventListener('click',async()=>{
   if(!(l>0&&w>0&&l<=20&&w<=6)){flash($('scanMsg'),'Enter a length (max 20 m) and width (max 6 m)',false);return}
   const st=$('dSizeSt').value;
   const next=(l!==u.len||w!==u.wid||st!==u.sizeStatus)?sizeChange(u,l,w,st,who):Object.assign({},u);
+  next.hgt=Math.max(0,num($('dHgt').value)||0);
   if(inWh(u)&&u.pos){const bad=checkSpot(next,u.pos.x,u.pos.z,u.pos.rot);if(bad){flash($('scanMsg'),'Cannot resize here: '+bad,false);return}}
   await saveUnit(next);flash($('scanMsg'),next.sizeChg&&next.sizeChg.at===(u.sizeChg&&u.sizeChg.at)?'Size saved':(next.sizeChg?'Size saved – changed '+(next.sizeChg.pct>0?'+':'')+next.sizeChg.pct+'%, flagged on the Capacity watch list':'Size saved'),true);
 });
@@ -2355,7 +2376,7 @@ $('add').addEventListener('click',async()=>{
   if(!id){flash(m,'Enter an ID',false);return}
   if(allUnits.has(id)||units.has(id)){flash(m,id+' already exists',false);return}
   if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter a length (max 20 m) and width (max 6 m)',false);return}
-  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,sizeStatus:$('nSizeSt').value||'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+  const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,hgt:Math.max(0,num($('nHgt').value)||0),sizeStatus:$('nSizeSt').value||'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
   await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
   flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';select(id,true);
 });
