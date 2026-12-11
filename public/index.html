@@ -350,6 +350,17 @@ body.mob #sec{display:none!important}
 .qac{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-size:12px}.qac .tx{flex:1}.qac.pass .tx{opacity:.7}.qac.fail .tx{color:#991b1b;font-weight:600}
 .qph{width:64px;height:64px;object-fit:cover;border-radius:6px;margin:4px 6px 0 0;border:1px solid var(--line)}
 
+/* biggest possible view: no scan panel, side panel only when a plantroom is selected, schedule strip down to ~2 rows */
+#scanSec h2,#scanSec>.muted,#scanSec>.row{display:none}
+#scanSec{padding:0;border:0;background:none;box-shadow:none}
+#scanMsg{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:70;max-width:80vw}
+@media (min-width:821px){
+aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;flex:none}
+#bottom{height:clamp(150px,19vh,170px)}
+#bottom section h2{margin:0 0 4px;font-size:13px}
+#bottom .chips{margin:0 0 4px}
+}
+
 </style>
 </head>
 <body>
@@ -435,7 +446,7 @@ body.mob #sec{display:none!important}
     </div>
   </div>
   <aside>
-    <section>
+    <section id="scanSec">
       <h2>Scan</h2>
       <select id="mode" style="display:none">
         <option value="auto">Move to its next stage (recommended)</option>
