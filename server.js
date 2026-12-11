@@ -4,7 +4,8 @@ const KEY=process.env.ACCESS_KEY||'',ADMIN=process.env.ADMIN_KEY||'';
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL&&!/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)?{rejectUnauthorized:false}:false});
 const app=express();
 app.use(express.json({limit:'1mb'}));
-const ok=(req)=>!KEY||req.get('x-key')===KEY||req.query.k===KEY;
+const ckie=req=>{const m=/(?:^|;\s*)ok7=([^;]+)/.exec(req.get('cookie')||'');return m?decodeURIComponent(m[1]):''};
+const ok=(req)=>!KEY||req.get('x-key')===KEY||req.query.k===KEY||ckie(req)===KEY;
 const guard=(req,res,next)=>ok(req)?next():res.status(401).json({error:'key required'});
 /* Scan links: a phone that scans a tag gets a token for THAT plantroom (or stock tag) only. It opens the scan page and the few actions on that one item,
    and nothing else: no dashboard, no other plantrooms, no model, no map or routes. Only the owner key reaches those. */
@@ -23,8 +24,21 @@ setInterval(()=>{for(const r of clients)r.write(': keep\n\n')},25000);
 app.get('/healthz',(q,r)=>r.send('ok'));
 process.on('unhandledRejection',e=>console.log('unhandled',e&&e.code));
 app.get('/api/scan-token/:kind/:id',guard,(req,res)=>{const kind=req.params.kind==='M'?'M':'P';res.json({t:tokenFor(kind,req.params.id)})});
-app.get('/go/:id',(req,res)=>res.sendFile(path.join(__dirname,'public','scan.html')));   // tiny page a phone camera opens
-app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));   // page + map (no model, no data)
+/* Nothing under public/ is served openly any more. The app pages, scripts and assets only go to the owner key (kept in a cookie after the first visit);
+   a scan page only goes to someone holding that one item's token. Everybody else gets an empty 404, so there is nothing to read or copy. */
+const PUB=path.join(__dirname,'public');
+const nope=(req,res)=>res.status(404).type('text/plain').set('Cache-Control','no-store').send('Not found');
+const own=file=>(req,res)=>{
+  if(!ok(req))return nope(req,res);
+  if(req.query.k===KEY)res.set('Set-Cookie','ok7='+encodeURIComponent(KEY)+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000');
+  res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});res.sendFile(path.join(PUB,file));
+};
+app.get(['/','/index.html'],own('index.html'));
+app.get('/nfc.html',own('nfc.html'));
+app.get('/admin.html',own('admin.html'));
+app.get('/logo-wrap.png',own('logo-wrap.png'));
+app.get('/uk.json',own('uk.json'));
+app.get('/go/:id',(req,res)=>{const id=String(req.params.id||'');if(!(ok(req)||tokOk(req,'P',id)||legacyOk(req)))return nope(req,res);res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});res.sendFile(path.join(PUB,'scan.html'))});
 
 // models (kept out of git; uploaded once per site with the admin key)
 const SITE_KEYS=['mallusk','banbridge','scarva1','scarva2','gilford','coes'];
@@ -302,7 +316,7 @@ async function cached(key,fn){
 }
 
 // ---- materials: stock items (col 'stock') + usage log (col 'matlog'); NFC tag per item opens /m/:id
-app.get('/m/:id',(req,res)=>res.sendFile(path.join(__dirname,'public','mat.html')));
+app.get('/m/:id',(req,res)=>{const id=String(req.params.id||'');if(!(ok(req)||tokOk(req,'M',id)||legacyOk(req)))return nope(req,res);res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});res.sendFile(path.join(PUB,'mat.html'))});
 const SEED=[];
 [['15',50],['22',100],['28',100],['35',50],['42',50],['54',50],['76',30],['108',30]].forEach(a=>SEED.push({name:'Copper pipe '+a[0]+'mm',group:'Pipe',unit:'m',total:a[1]*3,low:a[1]*0.5}));
 ['DN50','DN80','DN100','DN150'].forEach(d=>SEED.push({name:'Steel pipe '+d,group:'Pipe',unit:'m',total:120,low:30}));
@@ -423,6 +437,7 @@ app.get('/api/route',guard,async(req,res)=>{
     res.json(v);
   }catch(e){console.log('route',e.message);res.json(null)}
 });
+app.use((q,r)=>nope(q,r));
 app.use((e,q,r,n)=>{console.error(e);r.status(500).json({error:'server error'})});
 app.listen(process.env.PORT||3000,()=>console.log('listening'));
 (async()=>{
