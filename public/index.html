@@ -2052,6 +2052,28 @@ function restrNote(u,rt){
   if(!rt.checked){d.textContent=lt+' · restriction check unavailable, try again later';return d}
   if(!(rt.fails||[]).length){d.style.color='#166534';d.textContent=lt+' · no height / width limits found on the route'+(rt.partial?' (some alternatives unchecked)':'');return d}
   d.style.color='#991b1b';d.textContent=lt+' · '+rt.fails.length+' restriction'+(rt.fails.length>1?'s':'')+' on the fastest route: '+rt.fails.map(restrText).join('; ')+'. '+(rt.alt?'Green dashed detour avoids them (+'+Math.max(0,Math.round(rt.alt.km-rt.km))+' km).':rt.noClear?'No clear alternative found: plan an escort or a different delivery approach.':'');return d}
+/* live estimate: how far along the route the lorry should be by now (time since "sent for delivery" over the estimated journey), on land = lorry, over water = boat */
+function inLand(lon,lat){const x=mx(lon),y=my(lat);for(const f of landProj){const p=f.pts;let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){if((p[i][1]>y)!==(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c}if(c)return true}return false}
+function liveAt(u,rt){
+  if(!rt||rt.state!=='ok'||!rt.coords||rt.coords.length<2)return null;
+  const t0=+new Date(u.updatedAt);if(!isFinite(t0))return null;
+  const f=Math.max(0,Math.min(1,(Date.now()-t0)/(rt.min*60000)));
+  const c=rt.coords,seg=[];let tot=0;for(let i=1;i<c.length;i++){const d=Math.hypot((c[i][0]-c[i-1][0])*Math.cos(c[i][1]*Math.PI/180),c[i][1]-c[i-1][1]);seg.push(d);tot+=d}
+  let want=f*tot,i=0;while(i<seg.length-1&&want>seg[i]){want-=seg[i];i++}
+  const k=seg[i]?Math.min(1,want/seg[i]):0,lon=c[i][0]+(c[i+1][0]-c[i][0])*k,lat=c[i][1]+(c[i+1][1]-c[i][1])*k;
+  const ang=Math.atan2(-(c[i+1][1]-c[i][1]),(c[i+1][0]-c[i][0])*Math.cos(lat*Math.PI/180));
+  return {lon,lat,f,ang,water:landProj.length?!inLand(lon,lat):false}
+}
+function drawLive(svg,u,rt){
+  const L=liveAt(u,rt);if(!L)return;const [x,y]=P(L.lon,L.lat);
+  const g=svgEl('g',{style:'cursor:pointer'});
+  g.appendChild(svgEl('circle',{cx:x,cy:y,r:17,fill:L.water?'#0ea5e9':'#f59e0b','fill-opacity':0.25}));
+  g.appendChild(svgEl('circle',{cx:x,cy:y,r:13,fill:'#fff',stroke:L.water?'#0369a1':'#b45309','stroke-width':2.5}));
+  const ic=svgEl('text',{x:x,y:y+5,'text-anchor':'middle','font-size':15});ic.textContent=L.water?'\u26F4\uFE0F':'\uD83D\uDE9A';g.appendChild(ic);
+  const lb=svgEl('text',{x:x+19,y:y-6,fill:'#1c2430','font-size':12,'font-weight':700,stroke:'#fff','stroke-width':3,'paint-order':'stroke'});
+  lb.textContent=u.id+' · '+Math.round(L.f*100)+'% · '+(L.f>=1?'due now':L.water?'on the water':'on the road');g.appendChild(lb);
+  g.addEventListener('pointerdown',e=>e.stopPropagation());g.addEventListener('click',e=>{e.stopPropagation();select(u.id,false)});svg.appendChild(g)}
+setInterval(()=>{if(tab==='map')drawMap()},30000);
 const kindTxt={height:'Height limit',width:'Width limit',weight:'Weight limit'};
 const restrText=f=>(kindTxt[f.kind]||'Limit')+' '+(f.kind==='weight'?f.limit+' t':f.limit.toFixed(1)+' m')+(f.name?' ('+f.name+')':'');
 function drawRestr(svg,u,rt){
@@ -2083,7 +2105,7 @@ function drawMapNow(){
   [...units.values()].filter(u=>u.status==='shipped'&&u.dest&&warehouse).forEach(u=>{
     const rt=ensureRoute(u);
     if(rt&&rt.state==='ok'){let d='';rt.coords.forEach((c,i)=>{const [x,y]=P(c[0],c[1]);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)});
-      svg.appendChild(svgEl('path',{d,fill:'none',stroke:rt.fails&&rt.fails.length?'#dc2626':'#2563eb','stroke-width':3.5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.85}));drawRestr(svg,u,rt)}
+      svg.appendChild(svgEl('path',{d,fill:'none',stroke:rt.fails&&rt.fails.length?'#dc2626':'#2563eb','stroke-width':3.5,'stroke-linecap':'round','stroke-linejoin':'round',opacity:0.85}));drawRestr(svg,u,rt);drawLive(svg,u,rt)}
     else{const [x1,y1]=P(warehouse.lon,warehouse.lat),[x2,y2]=P(u.dest.lon,u.dest.lat);
       svg.appendChild(svgEl('line',{x1,y1,x2,y2,stroke:'#2563eb','stroke-width':2.5,'stroke-dasharray':'6 5',opacity:0.7}))}
   });
