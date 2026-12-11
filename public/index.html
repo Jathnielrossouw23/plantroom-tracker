@@ -361,6 +361,25 @@ aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;
 #bottom .chips{margin:0 0 4px}
 }
 
+/* chart strip along the bottom of the 3D view: small, transparent, like the pie charts */
+#chDock{position:absolute;left:0;right:0;bottom:48px;z-index:3;background:transparent;display:none;pointer-events:none;color:var(--ink);text-shadow:0 0 3px #fff,0 0 6px #fff}
+#chDock .chbar{display:flex;justify-content:flex-end;padding:0 10px;pointer-events:none}
+#chDock .chr{display:flex;gap:4px;pointer-events:auto}
+#chDock .chr .btn{background:transparent;border:0;font-size:11px;padding:0 4px;opacity:.8;text-shadow:inherit}
+#chDock #chHost{padding:0 6px 4px;pointer-events:auto;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#chDock.shut #chHost{display:none}
+#chDock #capCharts{display:flex;gap:6px;width:max-content}
+#chDock #capCharts .capcard{display:block;flex:none;padding:0;border:0;background:transparent;position:relative}
+#chDock .capcard canvas{display:block;width:480px;height:190px;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #fff)}
+#chDock .capdl,#chDock .capsel{display:none!important}
+#chDock .capdrill{position:fixed;right:12px;bottom:200px;width:360px;max-height:300px;background:#fff;border:2px solid #0f172a;padding:8px;z-index:60;text-shadow:none}
+#stage{--dk:0px}
+.legend{bottom:calc(56px + var(--dk))!important}
+#ovw{bottom:calc(58px + var(--dk))!important}
+@media(max-width:820px){#chDock{display:none!important}}
+
+#capBody .capcard canvas{max-width:1500px;margin:0 auto}
+
 </style>
 </head>
 <body>
@@ -404,6 +423,7 @@ aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;
       <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
+    <div id="chDock"><div class="chbar"><span class="chr"><button class="btn sm" id="capAll" type="button" title="Download all charts as one PNG">PNG</button><button class="btn sm" id="chTog" type="button" aria-label="Show or hide charts" title="Show or hide charts"></button></span></div><div id="chHost"><div id="capCharts"></div></div></div>
     <div id="ovw" aria-label="Overview"></div>
     <div id="saf" aria-label="Health and safety"></div>
     <div class="legend" id="legend3d">
@@ -427,8 +447,8 @@ aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;
       <div id="calBody"></div></div>
     <div id="cap"><div class="caphd"><b>Capacity &amp; reports</b>
       <label>Sheet month <input type="month" id="capM"></label><label>Snapshot <select id="capD"><option value="0">Start of month</option><option value="14">Mid-month</option><option value="-1">End of month</option></select></label>
-      <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button><button class="btn sm" id="capAll" type="button">All charts PNG</button></div>
-      <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="1600" height="1130"></canvas></div><div id="capCharts"></div></div></div>
+      <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button></div>
+      <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="1600" height="1130"></canvas></div></div></div>
     <div id="warn"><div class="caphd"><b>Warnings</b><span id="warnInfo" style="opacity:.7"></span></div>
       <div id="warnBody"></div></div>
     <div id="mat"><div class="caphd"><b>Materials</b><span id="matInfo" style="opacity:.7"></span>
@@ -1590,7 +1610,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 
 /* ---------- tabs ---------- */
 function showTab(t){
-  tab=t;try{paintOvw()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
+  tab=t;try{paintOvw()}catch(e){}try{dockSoon()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('warn').classList.toggle('on',t==='warn');$('tWarn').setAttribute('aria-pressed',t==='warn');if(t==='warn')renderWarn();$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
@@ -1706,7 +1726,7 @@ function capIn(t0,t1){return [...units.values()].filter(u=>{const p=planOf(u);re
 function weekLab(t){const d=new Date(t);return String(Math.ceil((((d-new Date(Date.UTC(d.getUTCFullYear(),0,1)))/DAY)+new Date(Date.UTC(d.getUTCFullYear(),0,1)).getUTCDay()+1)/7))}
 function drawChart(cv,o){
   cv._o=o;const hid=cv._hide||(cv._hide=new Set()),hk=cv._hideKey||(cv._hideKey=new Set()),hov=cv._hov||null;
-  const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.fillStyle='#fff';c.fillRect(0,0,W,H);c.textBaseline='alphabetic';c.textAlign='left';
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height;if(cv._tr)c.clearRect(0,0,W,H);else{c.fillStyle='#fff';c.fillRect(0,0,W,H)}c.textBaseline='alphabetic';c.textAlign='left';
   c.fillStyle='#0f172a';c.font='bold 20px Inter,Arial,sans-serif';c.fillText(o.title,16,28);
   if(o.note){c.font='13px Inter,Arial,sans-serif';c.fillStyle='#b45309';c.textAlign='right';c.fillText(o.note,W-16,28);c.textAlign='left'}
   // legend (wraps; each key is clickable)
@@ -1778,7 +1798,7 @@ function capData(){
   return {A,wks,cur,wk,SD,now};
 }
 function drawAllCharts(){
-  const D=capData(),box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=1600;cv.height=h||420;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
+  const D=capData(),box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=760;cv.height=300;cv._tr=1;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
   const fp=u=>u.id+' · '+capJob(u)+' · '+Math.round(capFoot(u))+' m²'+(u.sizeStatus==='conf'?'':u.sizeStatus==='design'?' (design size)':' (estimated size)');
   const lab=D.wks.map(weekLab),full=D.wks.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w));
   const pct=D.wk.map(x=>Math.round(x.area/D.A*100));
@@ -1859,26 +1879,26 @@ function drawSheet(cv,monthStr,mode){
   const A=capUsable(),ya=(Y_.x1-Y_.x0)*(Y_.z1-Y_.z0),L=layout(),at=[...units.values()].filter(u=>{const p=planOf(u);return !p.dflt&&p.p0<=t+DAY&&p.p1>t});
   const occ=at.reduce((a,u)=>a+capFoot(u),0),rem=Math.max(0,A-occ);
   // legend
-  c.font='20px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
+  c.font='24px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
   c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',622,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',622,124);
-  ['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(1180+i*24,32,22,40)});c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillStyle='#334155';c.font='15px Inter,Arial,sans-serif';c.fillText('Plantroom planned in the warehouse on '+fmtS(t)+' (colour = key in the table below)',1262,50);c.fillText('Footprint shown without the '+ALLOW+' m allowance',1262,72);
-  // plan area
-  const px=40,py=170,pw=W-80,ph=600,x0=Math.min(F.x0,Y_.x0),x1=Math.max(F.x1,Y_.x1),z0=Math.min(F.z0,Y_.z0),z1=F.z1,sc=Math.min(pw/(x1-x0),ph/(z1-z0)),ox=px+(pw-(x1-x0)*sc)/2,oy=py;
-  const X=x=>ox+(x-x0)*sc,Z=z=>oy+(z-z0)*sc;
-  c.fillStyle='#fef9c3';c.fillRect(X(Y_.x0),Z(Y_.z0),(Y_.x1-Y_.x0)*sc,(Y_.z1-Y_.z0)*sc);c.strokeStyle='#ca8a04';c.strokeRect(X(Y_.x0),Z(Y_.z0),(Y_.x1-Y_.x0)*sc,(Y_.z1-Y_.z0)*sc);
-  c.fillStyle='#713f12';c.font='18px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('External module storage / yard area',X((Y_.x0+Y_.x1)/2),Z((Y_.z0+Y_.z1)/2));c.font='15px Inter,Arial,sans-serif';c.fillText(Math.round(ya)+' m²',X((Y_.x0+Y_.x1)/2),Z((Y_.z0+Y_.z1)/2)+22);
-  c.fillStyle='#fbbf24';c.fillRect(X(F.x0),Z(F.z0),(F.x1-F.x0)*sc,(F.z1-F.z0)*sc);c.strokeStyle='#92400e';c.lineWidth=2;c.strokeRect(X(F.x0),Z(F.z0),(F.x1-F.x0)*sc,(F.z1-F.z0)*sc);c.lineWidth=1;
+  ['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(1090+i*24,32,22,40)});c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillStyle='#334155';c.font='17px Inter,Arial,sans-serif';c.textAlign='right';c.fillText('Plantroom planned in the warehouse on '+fmtS(t),W-40,50);c.fillText('Colour = key in the table below',W-40,74);c.textAlign='left';
+  // plan area: the internal floor is drawn as large as the page allows; the yard is a labelled band above it (not to scale)
+  const px=40,py=165,pw=W-80,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min(pw/fw,520/fh),ox=px+(pw-fw*sc)/2,oy=py+104;
+  const X=x=>ox+(x-F.x0)*sc,Z=z=>oy+(z-F.z0)*sc;
+  c.fillStyle='#fef9c3';c.fillRect(X(F.x0),py,fw*sc,84);c.strokeStyle='#ca8a04';c.lineWidth=2;c.strokeRect(X(F.x0),py,fw*sc,84);c.lineWidth=1;
+  c.fillStyle='#713f12';c.font='bold 22px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('External module storage / yard area  ·  '+Math.round(ya)+' m²',X((F.x0+F.x1)/2),py+36);c.font='16px Inter,Arial,sans-serif';c.fillText('shown smaller than real size',X((F.x0+F.x1)/2),py+62);
+  c.fillStyle='#fbbf24';c.fillRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.strokeStyle='#92400e';c.lineWidth=3;c.strokeRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.lineWidth=1;
   OBST.forEach(o=>{c.fillStyle='rgba(120,113,108,0.55)';c.fillRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc);c.strokeStyle='#44403c';c.strokeRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc)});
-  DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-4,(d[1]-d[0])*sc,8);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-4,Z(d[0]),8,(d[1]-d[0])*sc)}});
-  c.fillStyle='#1f2937';c.font='18px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('Internal module floor area  '+Math.round(rem)+' m² / '+Math.round(A)+' m² free',X((F.x0+F.x1)/2),Z(F.z1)-10);
+  DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-5,(d[1]-d[0])*sc,10);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-5,Z(d[0]),10,(d[1]-d[0])*sc)}});
+  c.fillStyle='#1f2937';c.font='bold 22px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('Internal module floor  ·  '+Math.round(rem)+' m² free of '+Math.round(A)+' m²',X((F.x0+F.x1)/2),Z(F.z1)-14);
   at.forEach(u=>{const s=L.slots.get(u.id);if(!s||s.nofit)return;const rot=s.rot?1:0,r=fp(s.x,s.z,rot,u.len,u.wid);
-    c.fillStyle=unitCol(u.id);c.fillRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);c.strokeStyle='#0f172a';c.lineWidth=2;c.strokeRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);
-    c.fillStyle='#fff';c.font='bold 13px Inter,Arial,sans-serif';c.textAlign='center';const cx=X((r[0]+r[1])/2),cy=Z((r[2]+r[3])/2);c.fillText(u.id,cx,cy-2);c.font='12px Inter,Arial,sans-serif';c.fillText(capJob(u).slice(0,18),cx,cy+13);c.lineWidth=1});
+    c.fillStyle=unitCol(u.id);c.fillRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);c.strokeStyle='#0f172a';c.lineWidth=3;c.strokeRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);
+    c.fillStyle='#fff';c.font='bold 18px Inter,Arial,sans-serif';c.textAlign='center';const cx=X((r[0]+r[1])/2),cy=Z((r[2]+r[3])/2);c.fillText(u.id,cx,cy-2);c.font='15px Inter,Arial,sans-serif';c.fillText(capJob(u).slice(0,18),cx,cy+16);c.lineWidth=1});
   // tables
-  const ty=800,rowH=26;c.textAlign='left';
-  const table=(x,y,w,title,cols,rows,ws)=>{c.fillStyle='#0f172a';c.font='bold 16px Inter,Arial,sans-serif';c.fillText(title,x,y);let yy=y+10;c.font='bold 13px Inter,Arial,sans-serif';
-    let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+6,yy+18);cx+=ws[i]});yy+=rowH;c.font='13px Inter,Arial,sans-serif';
-    rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+8,yy+5,22,16)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+6,yy+18)}cx+=ws[i]});yy+=rowH})};
+  const ty=oy+fh*sc+70,rowH=34;c.textAlign='left';
+  const table=(x,y,w,title,cols,rows,ws)=>{c.fillStyle='#0f172a';c.font='bold 20px Inter,Arial,sans-serif';c.fillText(title,x,y);let yy=y+12;c.font='bold 16px Inter,Arial,sans-serif';
+    let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+8,yy+23);cx+=ws[i]});yy+=rowH;c.font='16px Inter,Arial,sans-serif';
+    rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+8,yy+6,26,22)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+8,yy+23)}cx+=ws[i]});yy+=rowH})};
   const mon=first.toLocaleDateString('en-GB',{month:'short',year:'2-digit'}),inM=capIn(+first,+last+DAY),groups=new Map();
   inM.forEach(u=>{const p=planOf(u),k=capJob(u)+'|'+Math.round(u.len*u.wid);let g=groups.get(k);if(!g){g={job:capJob(u),a:Math.round(u.len*u.wid),n:0,p0:p.p0,p1:p.p1,col:unitCol(u.id)};groups.set(k,g)}g.n++;g.p0=Math.min(g.p0,p.p0);g.p1=Math.max(g.p1,p.p1)});
   const rows=[...groups.values()].slice(0,10).map(g=>[{sw:g.col},g.job.slice(0,28),g.a+' m²',g.n,fmtS(g.p0),fmtS(g.p1-DAY)]);
@@ -1887,17 +1907,17 @@ function drawSheet(cv,monthStr,mode){
     ['External module storage','n/a (not planned)',Math.round(ya)+' m²','100%'],
     ['Internal module floor',Math.round(rem)+' m²',Math.round(A)+' m²',Math.round(rem/A*100)+'%'],
     ['Plantrooms on '+fmtS(t),at.length+' planned','',''+Math.round(occ)+' m² incl. allowance']],[240,170,160,170]);
-  c.fillStyle='#475569';c.font='12px Inter,Arial,sans-serif';c.fillText('Positions are the proposed layout; plantrooms already sent are not shown. Planned dates come from the programme. Areas are footprint + '+ALLOW+' m working allowance. Generated '+new Date().toLocaleString('en-GB')+'.',40,H-20);
+  c.fillStyle='#475569';c.font='14px Inter,Arial,sans-serif';c.fillText('Positions are the proposed layout; plantrooms already sent are not shown. Planned dates come from the programme. Areas are footprint + '+ALLOW+' m working allowance. Generated '+new Date().toLocaleString('en-GB')+'.',40,H-20);
 }
 function dlCanvas(cv,name){cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'.png';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)})}
 function renderCap(){
   if(!$('capM').value){const d=new Date();$('capM').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
-  const D=drawAllCharts();capWatch(D);drawSheet($('cvSheet'),$('capM').value,$('capD').value);
+  const D=capData();capWatch(D);drawSheet($('cvSheet'),$('capM').value,$('capD').value);
 }
 $('capM').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$('capD').value));
 $('capD').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$('capD').value));
 $('capSheet').addEventListener('click',()=>dlCanvas($('cvSheet'),'capacity-sheet-'+$('capM').value));
-$('capAll').addEventListener('click',()=>{const cvs=[...$('capCharts').querySelectorAll('canvas')];if(!cvs.length)return;const H=cvs.reduce((a,x)=>a+x.height,0),o=document.createElement('canvas');o.width=1600;o.height=H;const g=o.getContext('2d');let y=0;cvs.forEach(x=>{g.drawImage(x,0,y);y+=x.height});dlCanvas(o,'capacity-charts-'+new Date().toISOString().slice(0,10))});
+$('capAll').addEventListener('click',()=>{const cvs=[...$('capCharts').querySelectorAll('canvas')];if(!cvs.length)return;const H=cvs.reduce((a,x)=>a+x.height,0),o=document.createElement('canvas');o.width=cvs[0].width;o.height=H;const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,H);let y=0;cvs.forEach(x=>{g.drawImage(x,0,y);y+=x.height});dlCanvas(o,'capacity-charts-'+new Date().toISOString().slice(0,10))});
 
 /* ---------- planned-date line along the bottom of the viewer: scrub forward to see who is in the warehouse and where ---------- */
 let viewT=null,tlTimer=null;
@@ -2366,7 +2386,18 @@ function paintSeg(){
   $('apply').textContent={started:'Apply: start in planned spot',built:'Apply: mark built',shipped:'Apply: put on a truck',on_site:'Apply: arrived on site',complete:'Apply: in place'}[s]||'Apply: back to not started';
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
-function refresh(){try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
+/* ---------- chart dock along the bottom of the 3D view (the same interactive charts that used to sit in the Capacity tab) ---------- */
+let chOpen=true,chSel=0,chT=null;try{chOpen=localStorage.getItem('7ew-cho')!=='0';chSel=+localStorage.getItem('7ew-chs')||0}catch(e){}
+const CH_NAMES={cvCapWeek:'Space by week',cvCapProj:'Space by project',cvOut:'Output per week',cvFlow:'Started vs sent',cvStreams:'Progress by workstream',cvMix:'By status',cvLate:'Schedule health',cvDwell:'Time in warehouse'};
+function paintDock(){
+  const dk=$('chDock'),st=$('stage');if(!dk||!st)return;
+  const show=tab==='3d'&&!MOB;dk.style.display=show?'block':'none';dk.classList.toggle('shut',!chOpen);
+  $('chTog').innerHTML=chOpen?'&#9662; Charts':'&#9652; Charts';
+  if(show&&chOpen){try{drawAllCharts()}catch(e){console.error(e)}}
+  st.style.setProperty('--dk',show?dk.offsetHeight+'px':'0px')}
+function dockSoon(){clearTimeout(chT);chT=setTimeout(paintDock,350)}
+$('chTog').addEventListener('click',()=>{chOpen=!chOpen;try{localStorage.setItem('7ew-cho',chOpen?'1':'0')}catch(e){}paintDock()});
+function refresh(){try{dockSoon()}catch(e){}try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
   if(typeof paintLay==='function'){paintLay();if(craneOn)drawCranes()}if(tab==='cal')renderCal();renderSiteTabs();sync3d();renderChips();renderList();renderDetail();if(tab==='map')drawMap()}
 function select(id,focus){
   selected=id;pendingStatus=null;refresh();
