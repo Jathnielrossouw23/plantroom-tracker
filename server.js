@@ -6,12 +6,23 @@ const app=express();
 app.use(express.json({limit:'1mb'}));
 const ok=(req)=>!KEY||req.get('x-key')===KEY||req.query.k===KEY;
 const guard=(req,res,next)=>ok(req)?next():res.status(401).json({error:'key required'});
+/* Scan links: a phone that scans a tag gets a token for THAT plantroom (or stock tag) only. It opens the scan page and the few actions on that one item,
+   and nothing else: no dashboard, no other plantrooms, no model, no map or routes. Only the owner key reaches those. */
+const crypto=require('crypto');
+const OLDKEY=process.env.SCAN_LEGACY||'';              // old owner key already written on earlier tags: accepted for scan actions only
+const SECRET=process.env.SCAN_SECRET||KEY;
+const tokenFor=(kind,id)=>crypto.createHmac('sha256',SECRET).update(kind+':'+String(id).toUpperCase()).digest('base64url').slice(0,22);
+const tokOk=(req,kind,id)=>{const t=String(req.query.t||req.get('x-scan')||'');if(t.length!==22)return false;try{return crypto.timingSafeEqual(Buffer.from(t),Buffer.from(tokenFor(kind,id)))}catch(e){return false}};
+const legacyOk=req=>!!OLDKEY&&(req.query.k===OLDKEY||req.get('x-key')===OLDKEY);
+const scanGuard=kind=>(req,res,next)=>{const id=String(req.params.id||'');return(ok(req)||tokOk(req,kind,id)||legacyOk(req))?next():res.status(401).json({error:'key required'})};
+
 const clients=new Set();
 const ping=col=>{for(const r of clients)r.write('data: '+JSON.stringify({col})+'\n\n')};
 setInterval(()=>{for(const r of clients)r.write(': keep\n\n')},25000);
 
 app.get('/healthz',(q,r)=>r.send('ok'));
 process.on('unhandledRejection',e=>console.log('unhandled',e&&e.code));
+app.get('/api/scan-token/:kind/:id',guard,(req,res)=>{const kind=req.params.kind==='M'?'M':'P';res.json({t:tokenFor(kind,req.params.id)})});
 app.get('/go/:id',(req,res)=>res.sendFile(path.join(__dirname,'public','scan.html')));   // tiny page a phone camera opens
 app.use(express.static(path.join(__dirname,'public'),{index:'index.html'}));   // page + map (no model, no data)
 
@@ -76,7 +87,7 @@ const WH={lat:54.6713261,lon:-5.972174};
 const dayKey=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Europe/London'});
 const distM=(a,b)=>{const R=6371000,t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dn=t(b.lon-a.lon),h=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const MIN_AWAY=300,MIN_MOVE=30;
-app.post('/api/scan/:id',guard,async(req,res)=>{
+app.post('/api/scan/:id',scanGuard('P'),async(req,res)=>{
   try{
     const id=String(req.params.id||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
     const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
@@ -164,7 +175,7 @@ async function estDelivery(u){
   if(p&&p.runs&&p.runs.length){const run=p.runs.slice().sort((a,b)=>b.spaces-a.spaces||(b.to>a.to?1:-1))[0];const d=+new Date(run.to)+6*86400000;if(!isNaN(d))return {date:new Date(d).toISOString().slice(0,10),basis:'planned finish'}}
   return null;
 }
-app.get('/api/unit/:id',guard,async(req,res)=>{
+app.get('/api/unit/:id',scanGuard('P'),async(req,res)=>{
   try{const id=normId(req.params.id);const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,st=statusOf(u);
@@ -172,7 +183,7 @@ app.get('/api/unit/:id',guard,async(req,res)=>{
     res.json({ok:true,id,name:u.name||'',status:st,label:LABEL[st],work:workOf(u),items:WORK.map(([key,label])=>({key,label})),est,dest:u.dest&&u.dest.name||'',qa:qaView(u)});
   }catch(e){res.status(500).json({ok:false,msg:'Server error'})}
 });
-app.post('/api/work/:id',guard,async(req,res)=>{
+app.post('/api/work/:id',scanGuard('P'),async(req,res)=>{
   try{
     const id=normId(req.params.id),key=String((req.body||{}).key||''),done=!!(req.body||{}).done;
     const item=WORK.find(w=>w[0]===key);if(!item)return res.status(400).json({ok:false,msg:'Unknown workstream'});
@@ -205,11 +216,11 @@ async function savePhoto(unit,data){
   const m=/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(data||''));if(!m||m[1].length>700000)return null;
   const pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   await pool.query("insert into docs(col,id,data) values('qaphotos',$1,$2)",[pid,{unit,img:data,at:new Date().toISOString()}]);return pid}
-app.get('/api/qaphoto/:pid',guard,async(req,res)=>{
+app.get('/api/qaphoto/:pid',async(req,res)=>{
   try{const r=await pool.query("select data from docs where col='qaphotos' and id=$1",[String(req.params.pid).replace(/[^a-z0-9]/gi,'')]);
-    if(!r.rows.length)return res.status(404).end();const m=/^data:image\/jpeg;base64,(.+)$/.exec(r.rows[0].data.img||'');if(!m)return res.status(404).end();
+    if(!r.rows.length)return res.status(404).end();if(!(ok(req)||tokOk(req,'P',r.rows[0].data.unit)||legacyOk(req)))return res.status(401).end();const m=/^data:image\/jpeg;base64,(.+)$/.exec(r.rows[0].data.img||'');if(!m)return res.status(404).end();
     res.set('content-type','image/jpeg');res.set('cache-control','private, max-age=86400');res.send(Buffer.from(m[1],'base64'))}catch(e){res.status(500).end()}});
-app.post('/api/qa/:id',guard,async(req,res)=>{
+app.post('/api/qa/:id',scanGuard('P'),async(req,res)=>{
   try{
     const id=normId(req.params.id),b=req.body||{},act=String(b.action||''),by=String(b.by||'phone scan').slice(0,40),via=b.via==='scan'?'scan':'dashboard';
     const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
@@ -245,7 +256,7 @@ app.post('/api/qa/:id',guard,async(req,res)=>{
 });
 
 // one-tap scan: ticks the next unfinished workstream (in order) and reports where the plantroom is now
-app.post('/api/tap/:id',guard,async(req,res)=>{
+app.post('/api/tap/:id',scanGuard('P'),async(req,res)=>{
   try{
     const id=normId(req.params.id);
     const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
@@ -306,14 +317,15 @@ app.post('/api/mat-seed',guard,async(req,res)=>{
   for(const it of SEED){const id='s'+Math.random().toString(36).slice(2,9);await pool.query('insert into docs(col,id,data) values($1,$2,$3)',['stock',id,it])}
   ping('stock');res.json({ok:true,seeded:SEED.length});
 });
-app.get('/api/mat/:id',guard,async(req,res)=>{
+app.get('/api/mat/:id',scanGuard('M'),async(req,res)=>{
   const r=await pool.query("select data from docs where col='stock' and id=$1",[req.params.id]);
   if(!r.rows.length)return res.status(404).json({ok:false,msg:'Unknown stock tag'});
   const it=r.rows[0].data,used=await usedOf(req.params.id);
   const l=await pool.query("select data from docs where col='matlog' and data->>'item'=$1 order by data->>'t' desc limit 5",[req.params.id]);
-  res.json({ok:true,id:req.params.id,name:it.name,group:it.group,unit:it.unit,total:it.total,low:it.low||0,used,remaining:Math.round((it.total-used)*100)/100,recent:l.rows.map(x=>x.data)});
+  const pl=await pool.query("select id from docs where col='plantrooms' order by id");
+  res.json({ok:true,plantrooms:pl.rows.map(x=>x.id),id:req.params.id,name:it.name,group:it.group,unit:it.unit,total:it.total,low:it.low||0,used,remaining:Math.round((it.total-used)*100)/100,recent:l.rows.map(x=>x.data)});
 });
-app.post('/api/mat/:id',guard,async(req,res)=>{
+app.post('/api/mat/:id',scanGuard('M'),async(req,res)=>{
   const q=Number(req.body.qty),mode=req.body.mode==='add'?'add':'use';
   if(!(q>0)||q>100000)return res.status(400).json({ok:false,msg:'Enter a quantity'});
   const r=await pool.query("select data from docs where col='stock' and id=$1",[req.params.id]);

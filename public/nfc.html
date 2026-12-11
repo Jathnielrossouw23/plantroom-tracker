@@ -29,7 +29,8 @@ label.lk{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:10
 var k=new URLSearchParams(location.search).get('k')||'',tab='P',P=[],M=[],$=function(i){return document.getElementById(i)};
 var H={'x-key':k};
 function get(c){return fetch('/api/col/'+c,{headers:H}).then(function(r){return r.ok?r.json():[]}).catch(function(){return[]})}
-function url(kind,id){return location.origin+(kind==='P'?'/go/':'/m/')+encodeURIComponent(id)+(k?'?k='+encodeURIComponent(k):'')}
+var T={};function url(kind,id){var t=T[kind+id];return location.origin+(kind==='P'?'/go/':'/m/')+encodeURIComponent(id)+(t?'?t='+encodeURIComponent(t):'')}
+function tokens(rows,kind){return Promise.all(rows.map(function(x){return fetch('/api/scan-token/'+kind+'/'+encodeURIComponent(x.id),{headers:H}).then(function(r){return r.json()}).then(function(j){T[kind+x.id]=j.t}).catch(function(){})}))}
 function st(t,bad){$('st').textContent=t;$('st').style.background=bad?'#991b1b':'#0f172a'}
 var sup='NDEFReader' in window;
 $('sup').innerHTML=sup?'Android Chrome detected: you can write tags straight from this page.':'<b>iPhone / NFC Tools:</b> 1) tap <b>Copy link</b> beside an item. 2) In NFC Tools: Write → Add a record → <b>URL / URI</b> → paste. 3) Tap Write and hold the top of the iPhone to the tag. Label the tag with the item name.';
@@ -55,7 +56,7 @@ $('q').oninput=draw;
 Promise.all([get('plantrooms'),get('stock')]).then(function(a){
   P=a[0].map(function(x){return {id:x._id,label:x._id+(x.name?' – '+x.name:'')}}).sort(function(a,b){return a.id.localeCompare(b.id)});
   M=a[1].map(function(x){return {id:x._id,label:x.name+(x.group?' ('+x.group+')':'')}}).sort(function(a,b){return a.label.localeCompare(b.label,undefined,{numeric:true})});
-  draw()});
+  Promise.all([tokens(P,'P'),tokens(M,'M')]).then(draw)});
 })();
 try{var k=new URLSearchParams(location.search).get("k");if(k)document.getElementById("bk").href="/?k="+encodeURIComponent(k)}catch(e){}
 </script></body></html>

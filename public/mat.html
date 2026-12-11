@@ -22,8 +22,8 @@ a{color:#fff;opacity:.85;display:inline-block;margin-top:22px;font-size:15px}
 </style></head><body><div id="c">Loading…</div>
 <script>
 (function(){
-var c=document.getElementById('c'),id=decodeURIComponent(location.pathname.split('/').pop()||''),k=new URLSearchParams(location.search).get('k')||'';
-function api(p,o){o=o||{};o.headers={'content-type':'application/json','x-key':k};return fetch(p,o).then(function(r){return r.json().then(function(j){j._s=r.status;return j})})}
+var c=document.getElementById('c'),id=decodeURIComponent(location.pathname.split('/').pop()||''),k=new URLSearchParams(location.search).get('k')||'',tk=new URLSearchParams(location.search).get('t')||'';
+function api(p,o){o=o||{};o.headers={'content-type':'application/json','x-key':k,'x-scan':tk};return fetch(p,o).then(function(r){return r.json().then(function(j){j._s=r.status;return j})})}
 function el(t,cls,txt){var e=document.createElement(t);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 var D=null,units=[];
 function bg(){var low=D.low&&D.remaining<=D.low,col=D.remaining<=0?'#991b1b':low?'#b45309':'#0f766e';document.body.style.background=col;document.documentElement.style.background=col}
@@ -49,11 +49,11 @@ function draw(msg){
     }).catch(function(){u.disabled=a.disabled=false;m.textContent='No signal - try again'})}
   u.onclick=function(){go('use')};a.onclick=function(){go('add')};
   if(D.recent&&D.recent.length){var rc=el('div','rc','Recent: '+D.recent.map(function(x){return (x.qty<0?'+'+(-x.qty):'-'+x.qty)+(x.plantroom?' '+x.plantroom:'')}).join('  ·  '));c.appendChild(rc)}
-  var l=el('a','','Open dashboard');l.href='/?k='+encodeURIComponent(k);c.appendChild(l);
+  
 }
-Promise.all([api('/api/mat/'+encodeURIComponent(id)),fetch('/api/col/plantrooms',{headers:{'x-key':k}}).then(function(r){return r.ok?r.json():[]}).catch(function(){return[]})]).then(function(a){
+Promise.all([api('/api/mat/'+encodeURIComponent(id))]).then(function(a){
   if(!a[0].ok){document.body.style.background='#991b1b';c.textContent=a[0]._s===401?'Link not valid':(a[0].msg||'Not found');return}
-  D=a[0];units=(a[1]||[]).map(function(x){return x._id}).sort();draw();
+  D=a[0];units=(a[0].plantrooms||[]).slice().sort();draw();
 });
 })();
 </script></body></html>

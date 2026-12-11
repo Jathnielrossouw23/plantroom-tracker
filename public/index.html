@@ -2291,8 +2291,10 @@ function renderDetail(){
   $('dCode').textContent=u.id;
   try{JsBarcode('#bar',u.id,{format:'CODE128',height:42,displayValue:true,fontSize:12,margin:0})}catch(e){$('bar').textContent=''}
   if(MOB){const d=$('detail');if(d&&!d.classList.contains('hide'))setTimeout(()=>d.scrollIntoView({block:'start'}),50)}
-  $('nfcUrl').value=location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):'');
-  try{const q=qrcode(0,'M');q.addData(location.origin+'/go/'+encodeURIComponent(u.id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}
+  const goUrl=t=>location.origin+'/go/'+encodeURIComponent(u.id)+(t?'?t='+encodeURIComponent(t):'');
+  $('nfcUrl').value='';$('qr').textContent='';
+  srv('/api/scan-token/P/'+encodeURIComponent(u.id)).then(j=>{if(!j||!j.t)return;const link=goUrl(j.t);$('nfcUrl').value=link;
+    try{const q=qrcode(0,'M');q.addData(link);q.make();$('qr').innerHTML=q.createSvgTag(4,0)}catch(e){$('qr').textContent=''}})
   renderWork(u);renderHist(u);
   $('del').textContent='Remove plantroom';$('del').dataset.arm='';
 }
