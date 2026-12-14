@@ -373,10 +373,10 @@ function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=
 function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
 async function limitsAlong(coords,load){
   const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
-  const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
   const ovq=async poly=>{const around=poly.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
     const q='[out:json][timeout:40];way(around:14,'+around+')->.w;node(around:14,'+around+')->.n;(way.w["maxheight"];way.w["maxwidth"];way.w["maxweight"];way.w["route"="ferry"];way.w["bridge"]["bridge"!="no"]["name"];way.w["tunnel"]["tunnel"!="no"]["name"];node.n["maxheight"];node.n["maxwidth"];node.n["maxweight"];node.n["railway"="level_crossing"];);out tags geom;';let err='';
-    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(30000)});if(r.ok){const tx=await r.text();try{return JSON.parse(tx).elements||[]}catch(e){err=(err?err+' | ':'')+u+' body:'+tx.replace(/\s+/g,' ').replace(/<[^>]+>/g,' ').slice(0,260);continue}}err=(err?err+' | ':'')+u+' '+r.status}catch(e){err=(err?err+' | ':'')+u+' '+e.message}}
+    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(30000)});if(r.ok){const tx=await r.text();try{return JSON.parse(tx).elements||[]}catch(e){err=(err?err+' | ':'')+u+' body:'+tx.replace(/\s+/g,' ').replace(/<[^>]+>/g,' ').slice(0,260);continue}}err=(err?err+' | ':'')+u+' '+r.status}catch(e){err=(err?err+' | ':'')+u+' '+e.message+(e.cause?' ('+(e.cause.code||e.cause.message)+')':'')}}
     console.log('overpass failed',err);throw new Error('overpass '+err)};
   const els=[];for(let i=0;i<pts.length-1;i+=100){els.push(...await ovq(pts.slice(i,Math.min(pts.length,i+101))))}
   const j={elements:els};const fails=[],spots=[];const dense=densify(coords,12);
@@ -410,15 +410,15 @@ async function osrm(pts,alt){
   const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+path+'?overview=full&geometries=geojson&alternatives='+(alt?3:'false'),{headers:{'user-agent':UA}});
   const j=await r.json();return (j&&j.routes)||[]}
 const thin=(c,n)=>{if(c.length<=n)return c;const o=[],s=(c.length-1)/(n-1);for(let k=0;k<n;k++)o.push(c[Math.round(k*s)]);return o};
-async function roadRoute(f,t,load){
+async function roadRoute(f,t,load,via){
   const T0=Date.now(),cand=[];
   const add=async(rt,label)=>{let lim;try{lim=await limitsAlong(rt.geometry.coordinates,load)}catch(e){lim=null}
-    cand.push({label,distance:rt.distance,duration:rt.duration,coords:thin(rt.geometry.coordinates,500),fails:lim?lim.fails:null,spots:lim?lim.spots:[],checked:!!lim,full:rt.geometry.coordinates})};
-  const base=await osrm([f,t],true);if(!base.length)return null;
+    cand.push({label,distance:rt.distance,duration:rt.duration,coords:thin(rt.geometry.coordinates,1600),fails:lim?lim.fails:null,spots:lim?lim.spots:[],checked:!!lim,full:rt.geometry.coordinates})};
+  const base=await osrm(via&&via.length?[f,...via,t]:[f,t],!(via&&via.length));if(!base.length)return null;
   for(const rt of base.slice(0,3)){await add(rt,'osrm');if(Date.now()-T0>35000)break}
   let good=cand.find(c=>c.checked&&!c.fails.length);
   // no clean route among the alternatives: detour round the restriction through a via point either side of it
-  if(!good&&cand[0].checked&&cand[0].fails.length&&load&&Date.now()-T0<30000){
+  if(!good&&!(via&&via.length)&&cand[0].checked&&cand[0].fails.length&&load&&Date.now()-T0<30000){
     const fp=cand[0].fails[0],p=[fp.lat,fp.lon];let tries=0;
     outer:for(const off of [2500,5000,9000]){
       const a=cand[0].full,k=Math.max(1,Math.min(a.length-1,a.findIndex(c=>hav([c[1],c[0]],p)<80)));const A=a[k-1],B=a[Math.min(a.length-1,k+1)];
@@ -459,10 +459,11 @@ const FERRIES=[
 ];
 const inGB=t=>t[1]>-5.3||(t[0]>55.3&&t[1]>-6.2);
 const inNI=f=>f[0]>53.9&&f[0]<55.4&&f[1]>-8.3&&f[1]<-5.3;
-async function ferryRoute(f,t,load){
+async function ferryRoute(f,t,load,via){
+  via=via||[];const vA=via.filter(inNI),vB=via.filter(v=>!inNI(v));
   const T0=Date.now(),need=['larne','belfast'],legA={},legB={};
-  await Promise.all([...new Set(FERRIES.map(x=>x.a))].map(async k=>{try{const r=await osrm([f,FERRY_PORTS[k]],false);if(r[0])legA[k]=r[0]}catch(e){}}));
-  await Promise.all([...new Set(FERRIES.map(x=>x.b))].map(async k=>{try{const r=await osrm([FERRY_PORTS[k],t],false);if(r[0])legB[k]=r[0]}catch(e){}}));
+  await Promise.all([...new Set(FERRIES.map(x=>x.a))].map(async k=>{try{const r=await osrm([f,...vA,FERRY_PORTS[k]],false);if(r[0])legA[k]=r[0]}catch(e){}}));
+  await Promise.all([...new Set(FERRIES.map(x=>x.b))].map(async k=>{try{const r=await osrm([FERRY_PORTS[k],...vB,t],false);if(r[0])legB[k]=r[0]}catch(e){}}));
   const opts=[];
   FERRIES.forEach(fe=>{const A=legA[fe.a],B=legB[fe.b];if(!A||!B)return;
     const fails=[];const L=load||{};
@@ -474,7 +475,7 @@ async function ferryRoute(f,t,load){
   opts.sort((x,y)=>(x.fails.length>0)-(y.fails.length>0)||x.total-y.total);
   const best=opts[0],fe=best.fe;
   const roadA=best.A.geometry.coordinates,roadB=best.B.geometry.coordinates,seaC=fe.sea.map(p=>[p[1],p[0]]);
-  const a=thin(roadA,200),b=thin(roadB,260),coords=a.concat(seaC,b),sea=[a.length-1,a.length+seaC.length];
+  const a=thin(roadA,700),b=thin(roadB,900),coords=a.concat(seaC,b),sea=[a.length-1,a.length+seaC.length];
   // road limits (height / width / weight signs) on both road legs
   let fails=[],spots=[],checked=true;
   for(const leg of [roadA,roadB]){try{const lim=await limitsAlong(leg,load||{});fails=fails.concat(lim.fails);spots=spots.concat(lim.spots)}catch(e){checked=false}if(Date.now()-T0>50000)break}
@@ -493,12 +494,14 @@ app.get('/api/route',guard,async(req,res)=>{
   if(f.length!==2||t.length!==2||[...f,...t].some(x=>!isFinite(x)))return res.json(null);
   const num=k=>{const v=parseFloat(req.query[k]);return isFinite(v)&&v>0?Math.round(v*10)/10:0};
   const load={h:num('h'),w:num('w'),kg:num('kg'),l:num('l')};
-  const key='route4:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg+':'+load.l;
+  const via=String(req.query.via||'').split(';').filter(Boolean).slice(0,8).map(x=>x.split(',').map(Number)).filter(a=>a.length===2&&a.every(isFinite));
+  const vk=via.map(a=>a[0].toFixed(4)+','+a[1].toFixed(4)).join(';');
+  const key='route5:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg+':'+load.l+(vk?':v'+vk:'');
   try{
     const hit=await pool.query("select data from docs where col='_cache' and id=$1",[key]);
     if(hit.rows.length)return res.json(hit.rows[0].data);
-    let v=null;if(inNI(f)&&inGB(t)){try{v=await ferryRoute(f,t,load)}catch(e){console.log('ferry',e.message)}}
-    if(!v)v=await roadRoute(f,t,load);
+    let v=null;if(inNI(f)&&inGB(t)){try{v=await ferryRoute(f,t,load,via)}catch(e){console.log('ferry',e.message)}}
+    if(!v)v=await roadRoute(f,t,load,via);
     if(v&&!v.partial)await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
     res.json(v);
   }catch(e){console.log('route',e.message);res.json(null)}
