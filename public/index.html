@@ -524,6 +524,7 @@ body.twin.listBig #bottom section{background:rgba(7,15,32,.97)!important}
 body.listBig #bottom .list{flex:1;max-height:none!important;height:auto!important;overflow:auto}
 body.listBig #bottom .item{min-height:64px}
 body.listBig #bottom section h2{font-size:18px}
+#twM,#twP{z-index:60!important}
 
 </style>
 </head>
@@ -686,7 +687,7 @@ body.listBig #bottom section h2{font-size:18px}
 <div id="logModal" class="hide"><section><div style="display:flex;align-items:center;margin-bottom:8px"><h2 style="margin:0;flex:1">Movement log</h2><button class="btn sm" id="logClose">Close</button></div><div class="log" id="log"><span class="muted">Nothing logged yet.</span></div></section></div>
 <div id="bottom">
     <section>
-      <h2 id="listHd">Plantrooms <span id="total" class="muted"></span><button class="btn sm" id="listBig" type="button" style="float:right;margin-top:-3px" title="Show the whole list in a large view">\u2922 Expand list</button></h2>
+      <h2 id="listHd">Plantrooms <span id="total" class="muted"></span><button class="btn sm" id="listBig" type="button" style="float:right;margin-top:-3px" title="Show the whole list in a large view">⤢ Expand list</button></h2>
       <div id="fitWarn" class="msg warn hide"></div>
       <div class="chips" id="chips"></div>
       <div class="list" id="list"></div>
@@ -3432,6 +3433,7 @@ function twHealth(u,W,now){const n=wDoneN(u),N=WORKSTREAMS.length,pct=n/N,its=W.
   if(late||its.some(i=>i.sev==='r')){tag=late?'LATE':'CRIT';cls='crit'}
   return {tag,cls,pct,n,N}}
 /* material storage on the dashboard: one slim row, click to open the drawer */
+try{document.body.appendChild($('twM'));document.body.appendChild($('twP'))}catch(e){}
 let twMOpen=false,twPOpen=false;const twMG=new Set();
 function twMatData(){
   const SU=selected&&units.get(selected)||null,rows=stock.map(s=>({s,d:s.data,left:matLeft(s),p:s.data.total?Math.max(0,Math.min(1,matLeft(s)/s.data.total)):0})),
