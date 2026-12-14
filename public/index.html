@@ -380,6 +380,67 @@ aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;
 
 #capBody .capcard canvas{max-width:1500px;margin:0 auto}
 
+/* ===== Twin look (dark digital-twin control room) ===== */
+body.twin{--bg:#070d1a;--card:rgba(12,24,46,.86);--ink:#e3f0ff;--mute:#86a3c9;--line:#1d4268;--acc:#22d3ee;background:#070d1a;color:var(--ink)}
+body.twin header{background:linear-gradient(90deg,#0a1630,#0c2144);border-bottom:1px solid #1d4268;box-shadow:0 1px 18px rgba(34,211,238,.18)}
+body.twin h1,body.twin h2,body.twin h3{color:#e9f5ff}
+body.twin .tools button,body.twin .legend,body.twin #setMenu,body.twin .btn,body.twin button.sm,body.twin .chip{background:rgba(10,24,48,.72);color:var(--ink);border-color:#1f5a8c;backdrop-filter:blur(6px)}
+body.twin .tools button[aria-pressed=true]{background:#0e7490;border-color:#22d3ee;color:#fff;box-shadow:0 0 12px rgba(34,211,238,.45)}
+body.twin .btn:hover,body.twin .tools button:hover{border-color:#22d3ee;box-shadow:0 0 10px rgba(34,211,238,.35)}
+body.twin section,body.twin .capcard,body.twin #bottom,body.twin #bottom section{background:rgba(10,22,44,.82);border-color:#1d4268;color:var(--ink)}
+body.twin aside{background:rgba(7,13,26,.9);border-color:#1d4268}
+body.twin input,body.twin select,body.twin textarea{background:#0a1a33;color:var(--ink);border-color:#1f5a8c}
+body.twin .muted,body.twin .m{color:var(--mute)}
+body.twin #ovw,body.twin #chDock{text-shadow:0 0 6px rgba(0,0,0,.9)}
+body.twin #chDock .capcard canvas{filter:invert(1) hue-rotate(180deg) drop-shadow(0 0 3px rgba(34,211,238,.35))}
+body.twin #ovw .ovc svg{filter:drop-shadow(0 0 6px rgba(34,211,238,.45))}
+body.twin #chDock .capdrill{background:#0b1830;color:var(--ink);border-color:#22d3ee}
+body.twin #tl,body.twin .tlbar{background:rgba(8,18,38,.9);border-color:#1d4268;color:var(--ink)}
+body.twin .legend{box-shadow:0 0 14px rgba(34,211,238,.15)}
+
+/* twin HUD */
+.twp,#twT{display:none;position:absolute;z-index:4;color:#e3f0ff;font-size:11px;font-family:inherit;letter-spacing:.02em}
+#twT{top:8px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:26px;padding:6px 18px;background:linear-gradient(180deg,rgba(8,20,42,.78),rgba(8,20,42,.35));border:1px solid rgba(34,211,238,.35);border-radius:10px;backdrop-filter:blur(6px);pointer-events:none;box-shadow:0 0 22px rgba(34,211,238,.18)}
+#twT .twtt{display:flex;align-items:center;gap:10px}#twT .twtt i{width:26px;height:26px;border:2px solid #22d3ee;transform:rotate(45deg);border-radius:6px;box-shadow:0 0 10px #22d3ee66 inset,0 0 12px #22d3ee55}
+#twT b{font-weight:600}#twT .twtt b{font-size:13px;letter-spacing:.16em}#twT small{display:block;color:#7fa3cf;font-size:8.5px;letter-spacing:.14em}
+#twT .twst{display:flex;gap:18px;color:#9db8dc;font-size:9.5px;letter-spacing:.1em}#twT .twst b{color:#fff;margin-left:4px}
+#twT .twck{text-align:right}#twT .twck b{font-size:19px;font-weight:300;letter-spacing:.06em}
+.ok{color:#34d399!important}.watch{color:#fbbf24!important}.crit{color:#f87171!important}.info{color:#38bdf8!important}
+#twL,#twR{background:rgba(8,18,38,.62);border:1px solid rgba(40,110,170,.55);border-radius:12px;backdrop-filter:blur(8px);padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#twL{left:10px;top:104px;width:262px;max-height:calc(100% - 104px - 270px);overflow:hidden}
+#twR{right:10px;top:250px;width:290px;max-height:calc(100% - 250px - 270px);overflow:hidden}
+.twh{display:flex;justify-content:space-between;font-size:9.5px;letter-spacing:.16em;color:#8fb3de;border-bottom:1px solid rgba(60,120,180,.3);padding-bottom:4px;margin:2px 0 7px}.twh span{color:#4b7fb3}
+.twg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.twk{background:rgba(255,255,255,.04);border-radius:8px;padding:5px 8px}.twk small{display:block;font-size:8.5px;letter-spacing:.12em;color:#7fa3cf}.twk b{font-size:21px;font-weight:300;color:#fff}.twk b em{font-size:10px;color:#7fa3cf;font-style:normal;margin-left:2px}
+.twl{overflow:auto;max-height:150px}
+.twrow{display:grid;grid-template-columns:8px 52px 1fr 30px 46px;gap:7px;align-items:center;padding:4px 2px;cursor:pointer;border-radius:6px}.twrow:hover{background:rgba(34,211,238,.1)}
+.twrow i{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+.twrow span{font-size:11px;color:#e8f3ff}.twrow em{font-style:normal;text-align:right;color:#cfe2f8}.twrow b{font-size:8.5px;letter-spacing:.1em;text-align:right}
+.twbar{height:4px;background:rgba(120,160,210,.2);border-radius:3px;overflow:hidden}.twbar u{display:block;height:100%;background:currentColor;box-shadow:0 0 6px currentColor;border-radius:3px}
+.twga{display:flex;justify-content:space-around;margin-bottom:2px}
+.twsf{display:flex;justify-content:space-between;gap:6px;font-size:8.5px;letter-spacing:.1em;color:#7fa3cf;margin:2px 0 8px;flex-wrap:wrap}.twsf b{color:#fff;margin-left:3px}
+.twls{overflow:auto;max-height:130px}.twal{display:flex;gap:8px;align-items:flex-start;padding:5px 2px;border-bottom:1px solid rgba(60,120,180,.18);cursor:pointer}.twal:hover{background:rgba(34,211,238,.08)}
+.twal b{font-size:8px;letter-spacing:.1em;padding:1px 5px;border-radius:3px;border:1px solid currentColor;flex:none}.twal span{font-size:10.5px;line-height:1.3;color:#d9e8fb}
+.twnone{color:#6f90b8;padding:6px 2px}
+body.twin #saf,body.twin #ovw{display:none!important}
+body.twin #sec{background:rgba(8,18,38,.7);color:#e3f0ff;border:1px solid rgba(40,110,170,.55);backdrop-filter:blur(8px);top:56px}
+body.twin #sec label,body.twin #sec b{color:#cfe2f8}
+body.twin .tl,body.twin #tl{background:rgba(8,18,38,.8)}
+body.twin #bottom .trk .st::before{background:#27486e}
+body.twin .trk .st{color:#86a3c9}
+@media(max-width:820px){#twT,#twL,#twR{display:none!important}}
+
+#twT{white-space:nowrap;gap:22px;padding:5px 16px}
+#twT .twst span,#twT small{white-space:nowrap}
+#twR{top:56px;max-height:calc(100% - 56px - 280px)}
+body.twin #sec{top:auto;cursor:default;padding:6px 10px}
+body.twin #sec>b{cursor:pointer;letter-spacing:.14em;font-size:10px;color:#8fb3de;display:block}
+body.twin #sec>b::after{content:' ▾';color:#4b7fb3}
+body.twin #sec.open>b::after{content:' ▴'}
+body.twin #sec:not(.open)>*:not(b){display:none!important}
+body.twin #sec.open{z-index:8}
+#twT{gap:16px;padding:5px 12px}#twT .twst{gap:12px}#twT .twtt b{letter-spacing:.1em;font-size:12px}
+
 </style>
 </head>
 <body>
@@ -394,6 +455,7 @@ aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;
         <button id="tDim" aria-pressed="true" title="Dim the warehouse steel and walls so the plantrooms stand out">Dim building</button>
         <button id="tOvw" aria-pressed="true" title="Floating overview charts on the 3D view">Overview charts</button>
         <button id="tAct" aria-pressed="true" title="Forklifts moving between the plantrooms and people on the walkways">Activity</button>
+        <button id="tTwin" aria-pressed="false" title="Dark digital-twin look: night scene, glowing grid, glass panels">Twin look</button>
         <button id="tSafe" aria-pressed="true" title="Health and safety layer: exits, extinguishers, first aid, lift zones, forklift beacons, workers in PPE and live safety counters">Health &amp; safety</button>
         <button id="tCrane" aria-pressed="false" title="Crane zones, planned dates and exit routes">Crane routes</button>
         <button id="tEdit" class="adm" aria-pressed="false" title="Adjust the usable warehouse floor and no-go zones">Edit area</button>
@@ -423,6 +485,7 @@ aside:not(:has(#detail:not(.hide))){width:0;padding:0;border:0;overflow:visible;
       <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
+    <div id="twT"></div><div id="twL" class="twp"></div><div id="twR" class="twp"></div>
     <div id="chDock"><div class="chbar"><span class="chr"><button class="btn sm" id="capAll" type="button" title="Download all charts as one PNG">PNG</button><button class="btn sm" id="chTog" type="button" aria-label="Show or hide charts" title="Show or hide charts"></button></span></div><div id="chHost"><div id="capCharts"></div></div></div>
     <div id="ovw" aria-label="Overview"></div>
     <div id="saf" aria-label="Health and safety"></div>
@@ -1610,7 +1673,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 
 /* ---------- tabs ---------- */
 function showTab(t){
-  tab=t;try{paintOvw()}catch(e){}try{dockSoon()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
+  tab=t;try{twSync()}catch(e){}try{paintOvw()}catch(e){}try{dockSoon()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('warn').classList.toggle('on',t==='warn');$('tWarn').setAttribute('aria-pressed',t==='warn');if(t==='warn')renderWarn();$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
@@ -1881,7 +1944,7 @@ function drawSheet(cv,monthStr,mode){
   // legend
   c.font='24px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
   c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',622,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',622,124);
-  ['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(1090+i*24,32,22,40)});c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillStyle='#334155';c.font='17px Inter,Arial,sans-serif';c.textAlign='right';c.fillText('Plantroom planned in the warehouse on '+fmtS(t),W-40,50);c.fillText('Colour = key in the table below',W-40,74);c.textAlign='left';
+  ['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(1120+i*24,32,22,40)});c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillStyle='#334155';c.font='17px Inter,Arial,sans-serif';c.textAlign='right';c.fillText('Plantroom planned in the warehouse on '+fmtS(t),W-40,50);c.fillText('Colour = key in the table below',W-40,74);c.textAlign='left';
   // plan area: the internal floor is drawn as large as the page allows; the yard is a labelled band above it (not to scale)
   const px=40,py=165,pw=W-80,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min(pw/fw,520/fh),ox=px+(pw-fw*sc)/2,oy=py+104;
   const X=x=>ox+(x-F.x0)*sc,Z=z=>oy+(z-F.z0)*sc;
@@ -2390,6 +2453,7 @@ function paintSeg(){
 let chOpen=true,chSel=0,chT=null;try{chOpen=localStorage.getItem('7ew-cho')!=='0';chSel=+localStorage.getItem('7ew-chs')||0}catch(e){}
 const CH_NAMES={cvCapWeek:'Space by week',cvCapProj:'Space by project',cvOut:'Output per week',cvFlow:'Started vs sent',cvStreams:'Progress by workstream',cvMix:'By status',cvLate:'Schedule health',cvDwell:'Time in warehouse'};
 function paintDock(){
+  try{twHud()}catch(e){console.error(e)}
   const dk=$('chDock'),st=$('stage');if(!dk||!st)return;
   const show=tab==='3d'&&!MOB;dk.style.display=show?'block':'none';dk.classList.toggle('shut',!chOpen);
   $('chTog').innerHTML=chOpen?'&#9662; Charts':'&#9652; Charts';
@@ -3159,6 +3223,53 @@ function safetyWarn(){
     if(g<2.6)out.push({sev:g<1.2?'r':'a',title:'Forklift aisle only '+g.toFixed(1)+' m between '+R[i].id+' and '+R[j].id,detail:g<1.2?'Too tight for a forklift and a person to pass safely. Re-plan one of these spots.':'Below the 3.2 m target aisle: forklifts will have to stop for people here.',ids:[R[i].id,R[j].id]})}
   s.walkBlocked.forEach(ids=>out.push({sev:'a',title:'Pedestrian walkway obstructed by '+ids.join(', '),detail:'Staff would have to walk in the forklift aisle. Keep the marked walkway clear.',ids}));
   return out}
+/* ---------- Twin command-centre HUD: live KPIs, gauges, plantroom health and alarms ---------- */
+const TW_COL={ok:'#34d399',watch:'#fbbf24',crit:'#f87171',info:'#38bdf8'};
+function twArc(v,col,label){v=Math.max(0,Math.min(1,v||0));const r=34,c=2*Math.PI*r,a=c*.75;
+  return '<svg viewBox="0 0 90 84" width="100" height="92" style="overflow:visible"><g transform="rotate(135 45 45)"><circle cx="45" cy="45" r="'+r+'" fill="none" stroke="rgba(120,160,210,.2)" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+a+' '+c+'"/><circle cx="45" cy="45" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="7" stroke-linecap="round" stroke-dasharray="'+(a*v)+' '+c+'" style="filter:drop-shadow(0 0 4px '+col+')"/></g><text x="45" y="47" text-anchor="middle" fill="#e8f5ff" font-size="17" font-weight="600">'+Math.round(v*100)+'<tspan font-size="9">%</tspan></text><text x="45" y="62" text-anchor="middle" fill="#7fa3cf" font-size="6.2" letter-spacing=".4">'+label+'</text></svg>'}
+function twHealth(u,W,now){const n=wDoneN(u),N=WORKSTREAMS.length,pct=n/N,its=W.filter(i=>i.ids&&i.ids.includes(u.id));
+  let tag='NORMAL',cls='ok';
+  if(u.status==='built'||(n>=N&&inWh(u))){tag='READY';cls='info'}
+  const late=planOf(u).p1&&planOf(u).p1<now&&n<N;
+  if(its.some(i=>i.sev==='a')){tag='WATCH';cls='watch'}
+  if(late||its.some(i=>i.sev==='r')){tag=late?'LATE':'CRIT';cls='crit'}
+  return {tag,cls,pct,n,N}}
+function twHud(){
+  const on=TWIN&&tab==='3d'&&!MOB;['twT','twL','twR'].forEach(i=>{$(i).style.display=on?(i==='twT'?'flex':'block'):'none'});if(!on)return;
+  const UL=[...units.values()],now=Date.now(),W=warnAll(),wh=UL.filter(inWh),A=capUsable(),used=wh.reduce((a,u)=>a+capFoot(u),0),
+    H=wh.map(u=>({u,h:twHealth(u,W,now)})),late=H.filter(x=>x.h.cls==='crit').length,ready=H.filter(x=>x.h.tag==='READY').length,
+    prog=H.length?H.reduce((a,x)=>a+x.h.pct,0)/H.length:0,nr=W.filter(i=>i.sev==='r').length,na=W.filter(i=>i.sev==='a').length,
+    sys=nr?['CRITICAL','crit']:na?['ATTENTION','watch']:['NOMINAL','ok'];
+  const tm=new Date();
+  $('twT').innerHTML='<div class="twtt"><i></i><div><b>DIGITAL TWIN COMMAND CENTRE</b><small>7B ENTERPRISE WAY · LIVE WAREHOUSE TWIN</small></div></div><div class="twst"><span>SYSTEM <b class="'+sys[1]+'">'+sys[0]+'</b></span><span>IN WAREHOUSE <b>'+wh.length+'</b></span><span>ALARMS <b class="'+(nr?'crit':na?'watch':'ok')+'">'+(nr+na)+'</b></span></div><div class="twck"><b id="twClock">'+tm.toLocaleTimeString('en-GB')+'</b><small>'+tm.toLocaleDateString('en-GB',{weekday:'long',day:'2-digit',month:'short',year:'numeric'}).toUpperCase()+'</small></div>';
+  const kp=(l,v,u2,c)=>'<div class="twk"><small>'+l+'</small><b class="'+(c||'')+'">'+v+'<em>'+(u2||'')+'</em></b></div>';
+  const rows=H.sort((a,b)=>({crit:0,watch:1,info:2,ok:3}[a.h.cls]-{crit:0,watch:1,info:2,ok:3}[b.h.cls])).slice(0,9).map(x=>'<div class="twrow" data-id="'+x.u.id+'"><i class="'+x.h.cls+'"></i><span>'+x.u.id+'</span><div class="twbar"><u class="'+x.h.cls+'" style="width:'+Math.round(x.h.pct*100)+'%"></u></div><em>'+Math.round(x.h.pct*100)+'%</em><b class="'+x.h.cls+'">'+x.h.tag+'</b></div>').join('')||'<div class="twnone">Nothing in the warehouse yet</div>';
+  $('twL').innerHTML='<div class="twh">WAREHOUSE OVERVIEW<span>LIVE</span></div><div class="twg">'+kp('FLOOR USED',Math.round(A?used/A*100:0),'%')+kp('IN WAREHOUSE',wh.length)+kp('READY TO SHIP',ready,'','info')+kp('LATE / CRIT',late,'',late?'crit':'ok')+'</div><div class="twh">PLANTROOM STATUS<span>'+H.length+' NODES</span></div><div class="twl">'+rows+'</div>';
+  [...$('twL').querySelectorAll('.twrow')].forEach(r=>r.addEventListener('click',()=>{try{select(r.dataset.id,true)}catch(e){}}));
+  let sf='';try{const S=safStats();sf='<div class="twsf"><span>EXITS CLEAR <b class="'+(S.blockedExit.length?'crit':'ok')+'">'+(DOORS.length-S.blockedExit.length)+'/'+DOORS.length+'</b></span><span>WALKWAYS <b class="'+(S.walkBlocked&&S.walkBlocked.length?'crit':'ok')+'">'+((S.walkTot||0)-(S.walkBlocked||[]).length)+'/'+(S.walkTot||0)+'</b></span><span>MIN GAP <b>'+(isFinite(S.gap)?S.gap.toFixed(1)+' m':'–')+'</b></span></div>'}catch(e){}
+  const al=W.slice().sort((a,b)=>({r:0,a:1,g:2}[a.sev]-{r:0,a:1,g:2}[b.sev])).slice(0,4).map(i=>'<div class="twal" data-w="1"><b class="'+(i.sev==='r'?'crit':i.sev==='a'?'watch':'info')+'">'+(i.sev==='r'?'CRIT':i.sev==='a'?'MAJOR':'INFO')+'</b><span>'+String(i.title).replace(/</g,'&lt;')+'</span></div>').join('')||'<div class="twnone">No active alarms</div>';
+  $('twR').innerHTML='<div class="twh">OPERATING LOAD<span>NOW</span></div><div class="twga">'+twArc(A?used/A:0,'#22d3ee','FLOOR LOAD')+twArc(prog,'#34d399','PROGRESS')+'</div>'+sf+'<div class="twh">ACTIVE ALARMS<span>'+(nr+na)+' OPEN</span></div><div class="twls">'+al+'</div>';
+  try{const sc=$('sec');sc.style.top=($('twR').offsetTop+$('twR').offsetHeight+8)+'px'}catch(e){}
+  [...$('twR').querySelectorAll('[data-w]')].forEach(r=>r.addEventListener('click',()=>{try{showTab('warn')}catch(e){}}))}
+setInterval(()=>{const c=document.getElementById('twClock');if(c)c.textContent=new Date().toLocaleTimeString('en-GB')},1000);
+/* ---------- Twin look: dark control-room appearance (scene, panels, charts) ---------- */
+let TWIN=true;try{TWIN=localStorage.getItem('7ew-twin')!=='0'}catch(e){}
+const twinGrid=(function(){const g=new THREE.GridHelper(520,104,0x22d3ee,0x16406b);g.position.y=0.03;[].concat(g.material).forEach(m=>{m.transparent=true;m.opacity=.38;m.depthWrite=false});g.visible=false;scene.add(g);return g})();
+const lightH=scene.children.find(o=>o.isHemisphereLight),bg0=scene.background;
+function twinBg(){const c=document.createElement('canvas');c.width=2;c.height=256;const x=c.getContext('2d'),gr=x.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#060b16');gr.addColorStop(.6,'#0b1730');gr.addColorStop(1,'#10264a');x.fillStyle=gr;x.fillRect(0,0,2,256);return new THREE.CanvasTexture(c)}
+const twinBgTex=twinBg();
+function twSync(){document.body.classList.toggle('twin',TWIN&&tab==='3d')}
+function applyTwin(on){TWIN=on;twSync();$('tTwin').setAttribute('aria-pressed',on);
+  scene.background=on?twinBgTex:bg0;twinGrid.visible=on;
+  if(lightH){lightH.color.set(on?0x8fb8ff:0xffffff);lightH.groundColor.set(on?0x0a1426:0xaab3be);lightH.intensity=on?0.75:0.85}
+  sun.color.set(on?0x9ec5ff:0xffffff);sun.intensity=on?0.55:0.6;
+  ground.material.color.set(on?0x2b3d5c:0xffffff);ground.material.needsUpdate=true;
+  if(!on)$('sec').style.top='';
+  try{localStorage.setItem('7ew-twin',on?'1':'0')}catch(e){}
+  try{dockSoon()}catch(e){}}
+$('tTwin').addEventListener('click',()=>applyTwin(!TWIN));
+$('sec').querySelector('b').addEventListener('click',()=>{if(document.body.classList.contains('twin'))$('sec').classList.toggle('open')});
+setTimeout(()=>applyTwin(TWIN),0);
 $('tSafe').setAttribute('aria-pressed',safOn);$('tSafe').addEventListener('click',()=>{safOn=!safOn;$('tSafe').setAttribute('aria-pressed',safOn);try{localStorage.setItem('7ew-saf',safOn?'1':'0')}catch(e){}paintSaf()});
 $('tOvw').setAttribute('aria-pressed',ovwOn);$('tOvw').addEventListener('click',()=>{ovwOn=!ovwOn;$('tOvw').setAttribute('aria-pressed',ovwOn);try{localStorage.setItem('7ew-ovw',ovwOn?'1':'0')}catch(e){}paintOvw()});
 $('tDim').setAttribute('aria-pressed',dimOn);$('tDim').addEventListener('click',()=>{dimOn=!dimOn;$('tDim').setAttribute('aria-pressed',dimOn);try{localStorage.setItem('7ew-dim',dimOn?'1':'0')}catch(e){}dimModel()});
