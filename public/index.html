@@ -2058,14 +2058,12 @@ function drawSheet(cv,monthStr,mode){
   // legend
   c.font='24px '+FN;c.fillStyle='#fef08a';c.fillRect(480,32,48,48);c.fillStyle='#fbbf24';c.fillRect(480,92,48,48);c.fillStyle='#1f2937';
   c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',542,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',542,124);
-  c.font='13px '+FN;c.fillStyle='#334155';c.textAlign='right';c.fillText('Plantroom label: ID, size (mm), planned start – end  ·  Dimensions in the margins: black = plantroom size, red = gap between plantrooms, blue = gap to wall (mm)  ·  Layout for '+fmtS(t),PR-10,150);c.textAlign='left';
   // plan area
   const px=40,py=165,pw=PR-100,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min((PR-40-90-20)/fw,520/fh),ox=px+90,oy=py+84+96;
   const X=x=>ox+(x-F.x0)*sc,Z=z=>oy+(z-F.z0)*sc;
   c.fillStyle='#fef9c3';c.fillRect(X(F.x0),py,fw*sc,84);c.strokeStyle='#ca8a04';c.lineWidth=2;c.strokeRect(X(F.x0),py,fw*sc,84);c.lineWidth=1;
   c.fillStyle='#713f12';c.font='bold 22px '+FN;c.textAlign='center';c.fillText('External module storage / yard area  ·  '+Math.round(ya)+' m²',X((F.x0+F.x1)/2),py+36);c.font='16px '+FN;c.fillText('shown smaller than real size',X((F.x0+F.x1)/2),py+62);
   c.fillStyle='#fbbf24';c.fillRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.strokeStyle='#92400e';c.lineWidth=3;c.strokeRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.lineWidth=1;
-  OBST.forEach(o=>{c.fillStyle='rgba(120,113,108,0.55)';c.fillRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc);c.strokeStyle='#44403c';c.strokeRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc)});
   DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-5,(d[1]-d[0])*sc,10);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-5,Z(d[0]),10,(d[1]-d[0])*sc)}});
   c.fillStyle='#1f2937';c.font='bold 20px '+FN;c.textAlign='center';c.fillText('Internal module floor  ·  '+Math.round(rem)+' m² free of '+Math.round(A)+' m²',X((F.x0+F.x1)/2),Z(F.z1)+30);
   // plantrooms
