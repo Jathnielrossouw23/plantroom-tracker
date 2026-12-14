@@ -564,7 +564,7 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
     <div id="twT"></div><div id="twL" class="twp"></div><div id="twR" class="twp"></div><div id="twM" class="twp"></div><div id="twP" class="twp"></div><div id="twW" class="twp"></div>
-    <div id="chDock"><div class="chbar"><span class="chr"><button class="btn sm" id="capAll" type="button" title="Download all charts as one PNG">PNG</button><button class="btn sm" id="chTog" type="button" aria-label="Show or hide charts" title="Show or hide charts"></button></span></div><div id="chHost"><div id="capCharts"></div></div></div>
+    <div id="chDock"><div class="chbar"><span class="chr"><button class="btn sm" id="chSpan" type="button" title="Capacity charts: next 6 months, or the whole programme"></button><button class="btn sm" id="capAll" type="button" title="Download all charts as one PNG">PNG</button><button class="btn sm" id="chTog" type="button" aria-label="Show or hide charts" title="Show or hide charts"></button></span></div><div id="chHost"><div id="capCharts"></div></div></div>
     <div id="ovw" aria-label="Overview"></div>
     <div id="saf" aria-label="Health and safety"></div>
     <div class="legend" id="legend3d">
@@ -588,8 +588,8 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
       <div id="calBody"></div></div>
     <div id="cap"><div class="caphd"><b>Capacity &amp; reports</b>
       <label>Sheet month <input type="month" id="capM"></label><label>Snapshot <select id="capD"><option value="0">Start of month</option><option value="14">Mid-month</option><option value="-1">End of month</option></select></label>
-      <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button></div>
-      <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="1600" height="1130"></canvas></div></div></div>
+      <button class="btn sm" id="capSheet" type="button">Month sheet PNG</button><button class="btn sm adm" id="capTb" type="button">Title block</button></div>
+      <div id="capBody"><div id="capWatch" class="capcard"></div><div class="capcard"><canvas id="cvSheet" width="3200" height="2260"></canvas></div></div></div>
     <div id="warn"><div class="caphd"><b>Warnings</b><span id="warnInfo" style="opacity:.7"></span></div>
       <div id="warnBody"></div></div>
     <div id="mat"><div class="caphd"><b>Materials</b><span id="matInfo" style="opacity:.7"></span>
@@ -1882,7 +1882,7 @@ function capUsable(){const F=FLOOR;let a=(F.x1-F.x0)*(F.z1-F.z0);OBST.forEach(o=
 const capJob=u=>u.job||u.id;
 const capHue=(i,n)=>'hsl('+Math.round((i*137.508)%360)+',62%,48%)';
 const fmtS=t=>new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit'});
-function capWeeks(){const w0=wkStart(Date.now())-4*WEEK,a=[];for(let i=0;i<44;i++)a.push(w0+i*WEEK);return a}
+function capWeeks(n){const w0=wkStart(Date.now())-4*WEEK,a=[];for(let i=0;i<(n||44);i++)a.push(w0+i*WEEK);return a}
 function capIn(t0,t1){return [...units.values()].filter(u=>{const p=planOf(u);return !p.dflt&&p.p0<t1&&p.p1>t0})}
 function weekLab(t){const d=new Date(t);return String(Math.ceil((((d-new Date(Date.UTC(d.getUTCFullYear(),0,1)))/DAY)+new Date(Date.UTC(d.getUTCFullYear(),0,1)).getUTCDay()+1)/7))}
 function drawChart(cv,o){
@@ -1953,13 +1953,15 @@ function wireChart(cv){
     box.style.display='block';box.querySelector('button').onclick=()=>{box.style.display='none'}});
 }
 function niceStep(r){const p=Math.pow(10,Math.floor(Math.log10(Math.max(r,1e-9)))),f=r/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p}
-function capData(){
-  const A=capUsable(),wks=capWeeks(),now=Date.now(),cur=wks.findIndex(w=>now>=w&&now<w+WEEK),SD=stageDates();
+function capData(n){
+  const A=capUsable(),wks=capWeeks(n),now=Date.now(),cur=wks.findIndex(w=>now>=w&&now<w+WEEK),SD=stageDates();
   const wk=wks.map(w=>{const us=capIn(w,w+WEEK);return {w,us,area:us.reduce((a,u)=>a+capFoot(u),0)}});
   return {A,wks,cur,wk,SD,now};
 }
+let chFull=false;try{chFull=localStorage.getItem('7ew-chfull')==='1'}catch(e){}
 function drawAllCharts(){
-  const D=capData(),SU=selected&&units.get(selected)||null,UL=()=>SU?[SU]:[...units.values()],tag=SU?' · '+SU.id:'',box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=760;cv.height=300;cv._tr=1;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
+  const D=(()=>{if(!chFull)return capData();let mx=0;units.forEach(u=>{const p=planOf(u);if(!p.dflt&&p.p1>mx)mx=p.p1});const need=Math.ceil((mx-(wkStart(Date.now())-4*WEEK))/WEEK)+2;return capData(Math.max(44,Math.min(110,need)))})(),SU=selected&&units.get(selected)||null,UL=()=>SU?[SU]:[...units.values()],tag=SU?' · '+SU.id:'',box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=760;cv.height=300;cv._tr=1;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
+  if(!chFull&&D.cur>=0){const a=Math.max(0,D.cur-1),b=a+27;D.wks=D.wks.slice(a,b);D.wk=D.wk.slice(a,b);D.cur-=a}
   if(SU)D.wk=D.wk.map(x=>{const us=x.us.filter(u=>u===SU);return {w:x.w,us,area:us.reduce((a,u)=>a+capFoot(u),0)}});
   const fp=u=>u.id+' · '+capJob(u)+' · '+Math.round(capFoot(u))+' m²'+(u.sizeStatus==='conf'?'':u.sizeStatus==='design'?' (design size)':' (estimated size)');
   const lab=D.wks.map(weekLab),full=D.wks.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w));
@@ -2034,43 +2036,94 @@ function capWatch(D){
   if(!items.length)w.appendChild(el('div','muted','Nothing flagged: no weeks over capacity, nothing overdue.'));
   items.forEach(i=>{const r=el('div','capw '+i[0]);r.appendChild(el('b','',i[1]));r.appendChild(el('span','',' – '+i[2]));w.appendChild(r)});
 }
+function tbGet(){const d={proj:'Alternative Heat - Fabrication Shed\n7B Enterprise Way, Belfast',title:'ASSEMBLY FACILITY - Standard Setting out Plan',status:'FOR INFORMATION',rev:'C01',no:'XXXXX-ALT-ZZ-XX-XX-XX-000037',drawn:'',checked:''};try{Object.assign(d,JSON.parse(localStorage.getItem('7ew-tb')||'{}'))}catch(e){}return d}
 function drawSheet(cv,monthStr,mode){
   const [yy,mm]=monthStr.split('-').map(Number),first=new Date(yy,mm-1,1),last=new Date(yy,mm,0),t=mode==='-1'?+last:+first+(+mode)*DAY;
-  const c=cv.getContext('2d'),W=cv.width,H=cv.height,F=FLOOR,Y_=(YARD.x1>YARD.x0?YARD:yardDefault());
-  c.fillStyle='#fff';c.fillRect(0,0,W,H);c.strokeStyle='#94a3b8';c.strokeRect(1,1,W-2,H-2);
-  c.fillStyle='#0b1220';c.font='bold 64px Inter,Arial,sans-serif';c.textAlign='left';c.fillText(first.toLocaleDateString('en-GB',{month:'short',year:'numeric'}).toUpperCase(),40,86);
+  const W=1600,H=1130,K=cv.width/W;cv.height=Math.round(H*K);
+  const c=cv.getContext('2d'),F=FLOOR,Y_=(YARD.x1>YARD.x0?YARD:yardDefault()),PR=1300,TB=tbGet(),FN='Inter,Arial,sans-serif';
+  c.setTransform(K,0,0,K,0,0);c.fillStyle='#fff';c.fillRect(0,0,W,H);c.strokeStyle='#94a3b8';c.lineWidth=1;c.strokeRect(1,1,W-2,H-2);c.textAlign='left';
+  const mon3=first.toLocaleDateString('en-GB',{month:'short',year:'numeric'}),mon=first.toLocaleDateString('en-GB',{month:'short',year:'2-digit'});
+  c.fillStyle='#0b1220';c.font='bold 64px '+FN;c.fillText(mon3.toUpperCase(),40,86);
   const A=capUsable(),ya=(Y_.x1-Y_.x0)*(Y_.z1-Y_.z0),L=layout(),at=[...units.values()].filter(u=>{const p=planOf(u);return !p.dflt&&p.p0<=t+DAY&&p.p1>t});
   const occ=at.reduce((a,u)=>a+capFoot(u),0),rem=Math.max(0,A-occ);
   // legend
-  c.font='24px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
-  c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',622,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',622,124);
-  c.font='17px Inter,Arial,sans-serif';const ltx='Plantroom planned in the warehouse on '+fmtS(t),lw=Math.max(c.measureText(ltx).width,c.measureText('Colour = key in the table below').width);['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(W-40-lw-90+i*24,32,22,40)});c.fillStyle='#334155';c.textAlign='right';c.fillText(ltx,W-40,50);c.fillText('Colour = key in the table below',W-40,74);c.textAlign='left';
-  // plan area: the internal floor is drawn as large as the page allows; the yard is a labelled band above it (not to scale)
-  const px=40,py=165,pw=W-80,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min(pw/fw,520/fh),ox=px+(pw-fw*sc)/2,oy=py+104;
+  c.font='24px '+FN;c.fillStyle='#fef08a';c.fillRect(480,32,48,48);c.fillStyle='#fbbf24';c.fillRect(480,92,48,48);c.fillStyle='#1f2937';
+  c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',542,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',542,124);
+  c.font='13px '+FN;c.fillStyle='#334155';c.textAlign='right';c.fillText('Plantroom label: ID, size (mm), planned start – end  ·  Dimension lines: red = gap between plantrooms, blue = gap to wall (mm)  ·  Layout for '+fmtS(t),PR-10,150);c.textAlign='left';
+  // plan area
+  const px=40,py=165,pw=PR-100,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min(pw/fw,560/fh),ox=px+(pw-fw*sc)/2,oy=py+110;
   const X=x=>ox+(x-F.x0)*sc,Z=z=>oy+(z-F.z0)*sc;
   c.fillStyle='#fef9c3';c.fillRect(X(F.x0),py,fw*sc,84);c.strokeStyle='#ca8a04';c.lineWidth=2;c.strokeRect(X(F.x0),py,fw*sc,84);c.lineWidth=1;
-  c.fillStyle='#713f12';c.font='bold 22px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('External module storage / yard area  ·  '+Math.round(ya)+' m²',X((F.x0+F.x1)/2),py+36);c.font='16px Inter,Arial,sans-serif';c.fillText('shown smaller than real size',X((F.x0+F.x1)/2),py+62);
+  c.fillStyle='#713f12';c.font='bold 22px '+FN;c.textAlign='center';c.fillText('External module storage / yard area  ·  '+Math.round(ya)+' m²',X((F.x0+F.x1)/2),py+36);c.font='16px '+FN;c.fillText('shown smaller than real size',X((F.x0+F.x1)/2),py+62);
   c.fillStyle='#fbbf24';c.fillRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.strokeStyle='#92400e';c.lineWidth=3;c.strokeRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.lineWidth=1;
   OBST.forEach(o=>{c.fillStyle='rgba(120,113,108,0.55)';c.fillRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc);c.strokeStyle='#44403c';c.strokeRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc)});
   DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-5,(d[1]-d[0])*sc,10);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-5,Z(d[0]),10,(d[1]-d[0])*sc)}});
-  c.fillStyle='#1f2937';c.font='bold 22px Inter,Arial,sans-serif';c.textAlign='center';c.fillText('Internal module floor  ·  '+Math.round(rem)+' m² free of '+Math.round(A)+' m²',X((F.x0+F.x1)/2),Z(F.z1)-14);
-  at.forEach(u=>{const s=L.slots.get(u.id);if(!s||s.nofit)return;const rot=s.rot?1:0,r=fp(s.x,s.z,rot,u.len,u.wid);
-    c.fillStyle=unitCol(u.id);c.fillRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);c.strokeStyle='#0f172a';c.lineWidth=3;c.strokeRect(X(r[0]),Z(r[2]),(r[1]-r[0])*sc,(r[3]-r[2])*sc);
-    c.fillStyle='#fff';c.font='bold 18px Inter,Arial,sans-serif';c.textAlign='center';const cx=X((r[0]+r[1])/2),cy=Z((r[2]+r[3])/2);c.fillText(u.id,cx,cy-2);c.font='15px Inter,Arial,sans-serif';c.fillText(capJob(u).slice(0,18),cx,cy+16);c.lineWidth=1});
+  c.fillStyle='#1f2937';c.font='bold 20px '+FN;c.textAlign='center';c.fillText('Internal module floor  ·  '+Math.round(rem)+' m² free of '+Math.round(A)+' m²',X((F.x0+F.x1)/2),Z(F.z1)-8);
+  // plantrooms
+  const B=[];at.forEach(u=>{const s=L.slots.get(u.id);if(!s||s.nofit)return;const rot=s.rot?1:0,r=fp(s.x,s.z,rot,u.len,u.wid),p=planOf(u);B.push({u,r,p,a:r[1]-r[0],b:r[3]-r[2]})});
+  B.forEach(o=>{const r=o.r,x=X(r[0]),y=Z(r[2]),w=(r[1]-r[0])*sc,h=(r[3]-r[2])*sc;
+    c.fillStyle=unitCol(o.u.id);c.fillRect(x,y,w,h);c.strokeStyle='#0f172a';c.lineWidth=2;c.strokeRect(x,y,w,h);c.lineWidth=1;
+    const cx=x+w/2,cy=y+h/2,ln=[[o.u.id,'bold 11px '+FN]];
+    if(h>=24)ln.push([Math.round(o.a*1000)+'x'+Math.round(o.b*1000),'9px '+FN]);
+    if(h>=34&&w>=60)ln.push([fmtS(o.p.p0).slice(0,6)+' – '+fmtS(o.p.p1-DAY).slice(0,6),'9px '+FN]);
+    if(h>=56&&w>=90)ln.push([capJob(o.u).slice(0,16),'9px '+FN]);
+    const lh=11,y0=cy-(ln.length-1)*lh/2+3;c.fillStyle='#fff';c.textAlign='center';ln.forEach((l,i)=>{c.font=l[1];c.fillText(l[0],cx,y0+i*lh)})});
+  // dimension helpers
+  const lbl=(txt,x,y)=>{c.font='10px '+FN;const tw=c.measureText(txt).width+6;c.fillStyle='rgba(255,255,255,.92)';c.fillRect(x-tw/2,y-7,tw,13);c.fillStyle='#0f172a';c.textAlign='center';c.fillText(txt,x,y+3)};
+  const dimH=(xa,xb,y,txt,col)=>{c.strokeStyle=col||'#0f172a';c.lineWidth=1;c.beginPath();c.moveTo(xa,y);c.lineTo(xb,y);c.moveTo(xa,y-4);c.lineTo(xa,y+4);c.moveTo(xb,y-4);c.lineTo(xb,y+4);c.stroke();if(txt)lbl(txt,(xa+xb)/2,y)};
+  const dimV=(ya_,yb,x,txt,col)=>{c.strokeStyle=col||'#0f172a';c.lineWidth=1;c.beginPath();c.moveTo(x,ya_);c.lineTo(x,yb);c.moveTo(x-4,ya_);c.lineTo(x+4,ya_);c.moveTo(x-4,yb);c.lineTo(x+4,yb);c.stroke();if(txt)lbl(txt,x,(ya_+yb)/2)};
+  const ov=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0),MM=v=>String(Math.round(v*1000));
+  B.forEach(o=>{const r=o.r;
+    // right / left / below / above: nearest neighbour sharing some overlap, else the floor edge
+    const near=(dir)=>{let best=null;B.forEach(q=>{if(q===o)return;const s=q.r;let g,m;
+      if(dir==='r'){if(s[0]<r[1]-.001)return;const v=ov(r[2],r[3],s[2],s[3]);if(v<.3)return;g=s[0]-r[1];m=[Math.max(r[2],s[2])+v/2]}
+      if(dir==='l'){if(s[1]>r[0]+.001)return;const v=ov(r[2],r[3],s[2],s[3]);if(v<.3)return;g=r[0]-s[1];m=[Math.max(r[2],s[2])+v/2]}
+      if(dir==='d'){if(s[2]<r[3]-.001)return;const v=ov(r[0],r[1],s[0],s[1]);if(v<.3)return;g=s[2]-r[3];m=[Math.max(r[0],s[0])+v/2]}
+      if(dir==='u'){if(s[3]>r[2]+.001)return;const v=ov(r[0],r[1],s[0],s[1]);if(v<.3)return;g=r[2]-s[3];m=[Math.max(r[0],s[0])+v/2]}
+      if(!best||g<best.g)best={g,m:m[0],q}});return best};
+    const nr=near('r'),nl=near('l'),nd=near('d'),nu=near('u');
+    const zc=(r[2]+r[3])/2,xc=(r[0]+r[1])/2;
+    // right: neighbour (drawn once from the left box) or wall
+    if(nr){if(nr.g>.04)dimH(X(r[1]),X(r[1]+nr.g),Z(nr.m),MM(nr.g),'#7f1d1d')}else{const g=F.x1-r[1];if(g>.04)dimH(X(r[1]),X(F.x1),Z(zc),MM(g),'#1e3a8a')}
+    if(!nl){const g=r[0]-F.x0;if(g>.04)dimH(X(F.x0),X(r[0]),Z(zc),MM(g),'#1e3a8a')}
+    if(nd){if(nd.g>.04)dimV(Z(r[3]),Z(r[3]+nd.g),X(nd.m),MM(nd.g),'#7f1d1d')}else{const g=F.z1-r[3];if(g>.04)dimV(Z(r[3]),Z(F.z1),X(xc),MM(g),'#1e3a8a')}
+    if(!nu){const g=r[2]-F.z0;if(g>.04)dimV(Z(F.z0),Z(r[2]),X(xc),MM(g),'#1e3a8a')}});
+  // overall floor dimensions
+  dimH(X(F.x0),X(F.x1),oy-12,MM(fw),'#0f172a');dimV(Z(F.z0),Z(F.z1),X(F.x1)+16,MM(fh),'#0f172a');
+  c.textAlign='left';
   // tables
-  const ty=oy+fh*sc+70,rowH=34;c.textAlign='left';
-  const table=(x,y,w,title,cols,rows,ws)=>{c.fillStyle='#0f172a';c.font='bold 20px Inter,Arial,sans-serif';c.fillText(title,x,y);let yy=y+12;c.font='bold 16px Inter,Arial,sans-serif';
-    let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+8,yy+23);cx+=ws[i]});yy+=rowH;c.font='16px Inter,Arial,sans-serif';
-    rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+8,yy+6,26,22)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+8,yy+23)}cx+=ws[i]});yy+=rowH})};
-  const mon=first.toLocaleDateString('en-GB',{month:'short',year:'2-digit'}),inM=capIn(+first,+last+DAY),groups=new Map();
-  inM.forEach(u=>{const p=planOf(u),k=capJob(u)+'|'+Math.round(u.len*u.wid);let g=groups.get(k);if(!g){g={job:capJob(u),a:Math.round(u.len*u.wid),n:0,p0:p.p0,p1:p.p1,col:unitCol(u.id)};groups.set(k,g)}g.n++;g.p0=Math.min(g.p0,p.p0);g.p1=Math.max(g.p1,p.p1)});
-  const rows=[...groups.values()].slice(0,10).map(g=>[{sw:g.col},g.job.slice(0,28),g.a+' m²',g.n,fmtS(g.p0),fmtS(g.p1-DAY)]);
-  table(40,ty,720,'Plantroom types – '+mon,['Key','Job title','Area_m2','Count','Start date','End date'],rows.length?rows:[['','No plantrooms planned','','','','']],[60,250,100,80,115,115]);
-  table(820,ty,740,'Capacity schedule – '+mon,['Area','Available floor area','Gross floor area','Space remaining'],[
+  const ty=oy+fh*sc+60,rowH=24;
+  const table=(x,y,title,cols,rows,ws)=>{const w=ws.reduce((a,b)=>a+b,0);c.fillStyle='#0f172a';c.font='bold 18px '+FN;c.textAlign='left';c.fillText(title,x,y);let yy=y+10;c.font='bold 13px '+FN;
+    let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+6,yy+16);cx+=ws[i]});yy+=rowH;c.font='13px '+FN;
+    rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+6,yy+4,22,16)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+6,yy+16)}cx+=ws[i]});yy+=rowH})};
+  const sched=[...at].sort((a,b)=>planOf(a).p0-planOf(b).p0).slice(0,12).map(u=>{const p=planOf(u),s=L.slots.get(u.id),rot=s&&!s.nofit&&s.rot;const a=rot?u.wid:u.len,b=rot?u.len:u.wid;return [{sw:unitCol(u.id)},u.id+'  '+capJob(u).slice(0,18),Math.round(a*1000)+' × '+Math.round(b*1000),Math.round(capFoot(u))+' m²',fmtS(p.p0),fmtS(p.p1-DAY)]});
+  table(40,ty,'Plantroom schedule – '+mon,['Key','Plantroom / job','Size (mm)','Footprint','Planned start','Planned end'],sched.length?sched:[['','No plantrooms planned','','','','']],[40,210,110,90,100,100]);
+  table(720,ty,'Capacity schedule – '+mon,['Area','Available floor area','Gross floor area','Space remaining'],[
     ['External module storage','n/a (not planned)',Math.round(ya)+' m²','100%'],
     ['Internal module floor',Math.round(rem)+' m²',Math.round(A)+' m²',Math.round(rem/A*100)+'%'],
-    ['Plantrooms on '+fmtS(t),at.length+' planned','',''+Math.round(occ)+' m² incl. allowance']],[240,170,160,170]);
-  c.fillStyle='#475569';c.font='14px Inter,Arial,sans-serif';c.fillText('Positions are the proposed layout; plantrooms already sent are not shown. Planned dates come from the programme. Areas are footprint + '+ALLOW+' m working allowance. Generated '+new Date().toLocaleString('en-GB')+'.',40,H-20);
+    ['Plantrooms on '+fmtS(t),at.length+' planned','',Math.round(occ)+' m² incl. allowance']],[190,130,120,140]);
+  c.fillStyle='#475569';c.font='13px '+FN;c.textAlign='left';c.fillText('Positions are the proposed layout; plantrooms already sent are not shown. Dates come from the programme. Areas are footprint + '+ALLOW+' m working allowance. Generated '+new Date().toLocaleString('en-GB')+'.',40,H-20);
+  // title block
+  const bx=1320,bw=262,by=20,bh=H-40;c.strokeStyle='#0f172a';c.lineWidth=1.5;c.strokeRect(bx,by,bw,bh);c.lineWidth=1;
+  const wrap=(txt,x,y,mw,lh,font,col)=>{c.font=font;c.fillStyle=col||'#1f2937';c.textAlign='left';let n=0;String(txt).split('\n').forEach(par=>{let line='';par.split(' ').forEach(wd=>{const tt=line?line+' '+wd:wd;if(c.measureText(tt).width>mw&&line){c.fillText(line,x,y+n*lh);n++;line=wd}else line=tt});c.fillText(line,x,y+n*lh);n++});return y+n*lh};
+  const hl=y=>{c.strokeStyle='#0f172a';c.beginPath();c.moveTo(bx,y);c.lineTo(bx+bw,y);c.stroke()};
+  c.fillStyle='#0f172a';c.font='bold 9px '+FN;c.fillText('Disclaimer:',bx+8,by+16);
+  let tyy=wrap('This drawing is the property of Alternative Heat © and is to be used only in this project unless contractually stated otherwise. Positions, sizes and dates are indicative, taken from the programme and the proposed layout, and must not be scaled. All dimensions are to be checked on site before any work is carried out.',bx+8,by+28,bw-16,10.5,'8px '+FN);
+  hl(tyy+4);c.fillStyle='#0f172a';c.font='bold 9px '+FN;c.fillText('Notes:',bx+8,tyy+18);
+  tyy=wrap('1. All dimensions are in millimetres unless noted.\n2. Plantroom dates are planned start and end dates from the programme.\n3. Dimensioned gaps in red are between plantrooms; blue are to the building wall.\n4. Plantrooms already sent are not shown.\n5. Areas are footprint plus '+ALLOW+' m working allowance.',bx+8,tyy+30,bw-16,10.5,'8px '+FN);
+  hl(tyy+4);
+  // bottom block (from the bottom up)
+  const row=(y,h,label,val,font,col)=>{hl(y);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText(label,bx+6,y+9);wrap(val,bx+6,y+h-9-0,bw-12,12,font||'11px '+FN,col)};
+  let by2=by+bh;
+  row(by2-34,34,'Drawing number',TB.no,'bold 11px '+FN);by2-=34;
+  c.fillStyle='#64748b';c.font='7px '+FN;
+  hl(by2-34);c.fillText('Scale @A3',bx+6,by2-25);c.fillText('Date',bx+80,by2-25);c.fillText('Drawn',bx+150,by2-25);c.fillText('Checked',bx+208,by2-25);c.fillStyle='#1f2937';c.font='11px '+FN;c.fillText('As indicated',bx+6,by2-8);c.fillText(new Date().toLocaleDateString('en-GB'),bx+80,by2-8);c.fillText(TB.drawn||'–',bx+150,by2-8);c.fillText(TB.checked||'–',bx+208,by2-8);by2-=34;
+  hl(by2-34);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Project status',bx+6,by2-25);c.fillText('Revision',bx+200,by2-25);c.fillStyle='#991b1b';c.font='bold 12px '+FN;c.fillText(TB.status,bx+6,by2-8);c.fillStyle='#1f2937';c.fillText(TB.rev,bx+200,by2-8);by2-=34;
+  hl(by2-52);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Drawing title',bx+6,by2-43);wrap(TB.title+' - '+first.toLocaleDateString('en-GB',{month:'short',year:'2-digit'}),bx+6,by2-30,bw-12,12,'11px '+FN);by2-=52;
+  hl(by2-50);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Project',bx+6,by2-41);wrap(TB.proj,bx+6,by2-28,bw-12,12,'11px '+FN);by2-=50;
+  hl(by2-62);c.fillStyle='#0f172a';c.textAlign='left';c.font='bold 25px '+FN;c.fillText('alternative',bx+8,by2-30);const aw=c.measureText('alternative').width;c.fillStyle='#9a3412';c.fillText('HEAT',bx+8+aw,by2-30);c.fillStyle='#64748b';c.font='9px '+FN;c.fillText('Commercial Energy Solutions',bx+10,by2-14);by2-=62;
+  // revision table
+  hl(by2-56);c.fillStyle='#64748b';c.font='7px '+FN;['Rev','Date','Revision notes'].forEach((h,i)=>c.fillText(h,bx+6+[0,34,92][i],by2-46));c.fillStyle='#1f2937';c.font='9px '+FN;c.fillText(TB.rev,bx+6,by2-30);c.fillText(new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'2-digit'}),bx+34+6,by2-30);c.fillText('First issue',bx+98,by2-30);
 }
 function dlCanvas(cv,name){cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'.png';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)})}
 function renderCap(){
@@ -2079,6 +2132,9 @@ function renderCap(){
 }
 $('capM').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$('capD').value));
 $('capD').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$('capD').value));
+$('capTb').addEventListener('click',()=>{const T=tbGet(),q=(l,k)=>{const v=prompt(l,T[k]);if(v!==null)T[k]=v.replace(/\\n/g,'\n')};q('Project (use \\n for a new line)','proj');q('Drawing title','title');q('Project status','status');q('Revision','rev');q('Drawing number','no');q('Drawn by (initials)','drawn');q('Checked by (initials)','checked');try{localStorage.setItem('7ew-tb',JSON.stringify(T))}catch(e){}drawSheet($('cvSheet'),$('capM').value,$('capD').value)});
+const chSpanPaint=()=>{const b=$('chSpan');if(b)b.textContent=chFull?'Full programme ▸ show 6 months':'Next 6 months ▸ expand'};chSpanPaint();
+$('chSpan').addEventListener('click',()=>{chFull=!chFull;try{localStorage.setItem('7ew-chfull',chFull?'1':'0')}catch(e){}chSpanPaint();try{drawAllCharts()}catch(e){console.error(e)}});
 $('capSheet').addEventListener('click',()=>dlCanvas($('cvSheet'),'capacity-sheet-'+$('capM').value));
 $('capAll').addEventListener('click',()=>{const cvs=[...$('capCharts').querySelectorAll('canvas')];if(!cvs.length)return;const H=cvs.reduce((a,x)=>a+x.height,0),o=document.createElement('canvas');o.width=cvs[0].width;o.height=H;const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,H);let y=0;cvs.forEach(x=>{g.drawImage(x,0,y);y+=x.height});dlCanvas(o,'capacity-charts-'+new Date().toISOString().slice(0,10))});
 
