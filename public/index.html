@@ -473,6 +473,38 @@ body.twin #bottom section{background:rgba(8,20,42,.7)!important;border-color:#1f
 #bottom .item:hover .nm,#bottom .item:hover .id{font-weight:700}
 #chDock .capcard{width:var(--cw,420px)!important;height:calc(var(--cw,420px)*.3947)!important}#chDock .capcard canvas:not(.zoom){width:var(--cw,420px)!important;height:calc(var(--cw,420px)*.3947)!important}
 
+/* ===== Twin look on every tab ===== */
+body.twin #cal,body.twin #cap,body.twin #mat,body.twin #warn,body.twin #nfcv{background:#070d1a}
+body.twin .caphd,body.twin .calhd{background:rgba(10,22,44,.9);border-color:#1d4268;color:var(--ink)}
+body.twin .capcard,body.twin .pop,body.twin .sitef,body.twin .wkr,body.twin .capw,body.twin #setMenu,body.twin .mqb{background:rgba(10,22,44,.82);border-color:#1d4268;color:var(--ink)}
+body.twin .capcard canvas{filter:invert(1) hue-rotate(180deg)}
+body.twin #cvSheet{filter:none!important}
+body.twin .capw{border-left-width:5px;background:rgba(14,30,58,.8)}
+body.twin .capcard h3,body.twin .capw b{color:#e9f5ff}
+body.twin .calrow{border-color:#16335a}
+body.twin .calrow.calh,body.twin .callab,body.twin .calrow.gr .callab{background:#0a1630;color:var(--ink)}
+body.twin .calrow.gr:hover,body.twin .calrow.gr:hover .callab,body.twin .wkr:hover{background:#12294d}
+body.twin .calpick,body.twin .capsel{background:#0a1a33;color:var(--ink);border-color:#1f5a8c}
+body.twin .mt th{border-color:#1f5a8c;color:var(--ink)}body.twin .mt td{border-color:#16335a;color:var(--ink)}
+body.twin .mt input{background:#0a1a33;color:var(--ink);border-color:#1f5a8c}
+body.twin .mbar{background:#16335a}
+body.twin .calgrid,body.twin #calBody{background:#070d1a;color:var(--ink)}
+body.twin .calcap{color:var(--ink)}
+body.twin #map,body.twin #mapBox{background:#0a1830}
+body.twin .tools button{color:var(--ink)}
+body.twin .badge{color:#fff}
+body.twin .qrbox{background:#fff}
+body.twin .calhd *,body.twin .caphd *{color:inherit}
+body.twin .caphd label,body.twin .caphd span{color:var(--mute)}
+body.twin #stage,body.twin main{background:#070d1a}body.twin #loading{background:#070d1a}
+body[data-tab]:not([data-tab="3d"]) #c{visibility:hidden}
+body.twin .item:hover,body.twin .item.sel{background:rgba(34,211,238,.14)}
+body.twin #svg text:not([fill="#991b1b"]):not([fill="#dc2626"]):not([fill="#fff"]){fill:#e3f0ff!important;stroke:#070d1a!important}
+body.twin #whLabel{color:#bfe3ff}
+body.twin .pop,body.twin #mapCtl,body.twin .mapbar{background:rgba(10,22,44,.9)!important;color:var(--ink)!important}
+.calhd .calimp{display:none!important}.calrow.calnew{height:40px;border-bottom:0}.calrow.calnew .callab{border-right:0;display:flex;align-items:center}
+body.twin #whBox{background:rgba(10,22,44,.88)!important;border:1px solid #2c5a8c!important;color:#e3f0ff!important}body.twin #whBox #whLabel{color:#e3f0ff!important}body.twin #whBox input{background:#0b1a33;color:#e3f0ff;border:1px solid #2c5a8c}
+
 </style>
 </head>
 <body>
@@ -1705,7 +1737,7 @@ $('tReset').addEventListener('click',()=>{placeHome();camera.position.copy(HOME.
 
 /* ---------- tabs ---------- */
 function showTab(t){
-  tab=t;try{twSync()}catch(e){}try{paintOvw()}catch(e){}try{dockSoon()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
+  tab=t;document.body.dataset.tab=t;try{twSync()}catch(e){}try{paintOvw()}catch(e){}try{dockSoon()}catch(e){}$('tCal').setAttribute('aria-pressed',t==='cal');$('cal').classList.toggle('on',t==='cal');if(t==='cal')requestAnimationFrame(renderCal);
   $('t3d').setAttribute('aria-pressed',t==='3d');$('tMap').setAttribute('aria-pressed',t==='map');
   $('map').classList.toggle('on',t==='map');$('cap').classList.toggle('on',t==='cap');$('tCap').setAttribute('aria-pressed',t==='cap');if(t==='cap')requestAnimationFrame(renderCap);$('warn').classList.toggle('on',t==='warn');$('tWarn').setAttribute('aria-pressed',t==='warn');if(t==='warn')renderWarn();$('mat').classList.toggle('on',t==='mat');$('tMat').setAttribute('aria-pressed',t==='mat');if(t==='mat')renderMat();
   $('tSet').style.display=t==='3d'?'inline-flex':'none';if(t!=='3d')$('setMenu').classList.add('hide');
@@ -1893,23 +1925,24 @@ function capData(){
   return {A,wks,cur,wk,SD,now};
 }
 function drawAllCharts(){
-  const D=capData(),box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=760;cv.height=300;cv._tr=1;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
+  const D=capData(),SU=selected&&units.get(selected)||null,UL=()=>SU?[SU]:[...units.values()],tag=SU?' · '+SU.id:'',box=$('capCharts'),mk=(id,h,ctl)=>{let cv=$(id);if(!cv){const w=el('div','capcard');cv=document.createElement('canvas');cv.id=id;cv.width=760;cv.height=300;cv._tr=1;const b=el('button','btn sm capdl','PNG');b.addEventListener('click',()=>{cv._hov=null;drawChart(cv,cv._o);dlCanvas(cv,id)});w.appendChild(b);if(ctl)w.appendChild(ctl);w.appendChild(cv);w.appendChild(el('div','capdrill'));box.appendChild(w)}return cv};
+  if(SU)D.wk=D.wk.map(x=>{const us=x.us.filter(u=>u===SU);return {w:x.w,us,area:us.reduce((a,u)=>a+capFoot(u),0)}});
   const fp=u=>u.id+' · '+capJob(u)+' · '+Math.round(capFoot(u))+' m²'+(u.sizeStatus==='conf'?'':u.sizeStatus==='design'?' (design size)':' (estimated size)');
   const lab=D.wks.map(weekLab),full=D.wks.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w));
   const pct=D.wk.map(x=>Math.round(x.area/D.A*100));
   let pk=0;pct.forEach((v,i)=>{if(v>pct[pk])pk=i});
-  drawChart(mk('cvCapWeek'),{title:'Space capacity by week',labels:lab,full,series:[{name:'Within capacity',color:'#1e5aa8',v:pct.map(v=>Math.min(v,100))},{name:'Over capacity',color:'#ea6a2a',v:pct.map(v=>Math.max(0,v-100))}],stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,ymax:Math.max(130,...pct)+10,
+  drawChart(mk('cvCapWeek'),{title:'Space capacity by week'+tag,labels:lab,full,series:[{name:'Within capacity',color:'#1e5aa8',v:pct.map(v=>Math.min(v,100))},{name:'Over capacity',color:'#ea6a2a',v:pct.map(v=>Math.max(0,v-100))}],stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,ymax:Math.max(130,...pct)+10,
     note:'Peak '+pct[pk]+'% in week '+lab[pk],det:(i)=>[Math.round(D.wk[i].area)+' m² of '+Math.round(D.A)+' m² usable ('+pct[i]+'%)'].concat(D.wk[i].us.slice().sort((a,b)=>capFoot(b)-capFoot(a)).map(u=>fp(u)+' ('+Math.round(capFoot(u)/D.A*100)+'%)')),
     sub:'Planned footprint incl. '+ALLOW+' m allowance ÷ usable floor '+Math.round(D.A)+' m². '+(()=>{const e=D.wk[pk].us.filter(u=>u.sizeStatus!=='conf'),ea=e.reduce((a,u)=>a+capFoot(u),0);return e.length?'Peak week: '+e.length+' of '+D.wk[pk].us.length+' plantrooms ('+Math.round(ea)+' m²) are not yet confirmed sizes. ':''})()+'Hover a week for the plantrooms in it; click a key to hide a series.'});
   // by project / plantroom / status (selectable)
   const sel=$('cvGrp')||(()=>{const s=document.createElement('select');s.id='cvGrp';s.className='capsel';[['job','Group by project'],['id','Group by plantroom'],['st','Group by status']].forEach(a=>s.appendChild(new Option(a[1],a[0])));s.addEventListener('input',()=>{const cv=$('cvCapProj');cv._hide.clear();drawAllCharts()});return s})();
   const gm=sel.value||'job',gk={job:capJob,id:u=>u.id,st:u=>STATUS[LEGACY[u.status]||u.status].label}[gm];
-  const pl=[...units.values()].filter(u=>!planOf(u).dflt);
+  const pl=UL().filter(u=>!planOf(u).dflt);
   let keysAll=[...new Set(pl.map(gk))].map(g=>({g,peak:Math.max(0,...D.wk.map(x=>x.us.filter(u=>gk(u)===g).reduce((a,u)=>a+capFoot(u),0)))})).sort((a,b)=>b.peak-a.peak);
   const top=keysAll.slice(0,14).map(x=>x.g),rest=keysAll.length>14;
   const grp=top.map((g,i)=>({g,color:gm==='st'?'#'+STATUS[Object.keys(STATUS).find(k=>STATUS[k].label===g)||'started'].color.toString(16).padStart(6,'0'):capHue(i)}));if(rest)grp.push({g:'Other',color:'#94a3b8',other:1});
   const inG=(u,x)=>x.other?!top.includes(gk(u)):gk(u)===x.g;
-  drawChart(mk('cvCapProj',500,sel),{title:'Space capacity – '+(gm==='job'?'by project':gm==='id'?'by plantroom':'by status'),labels:lab,full,series:grp.map(x=>({name:x.g.length>18?x.g.slice(0,17)+'…':x.g,color:x.color,v:D.wk.map(w=>Math.round(w.us.filter(u=>inG(u,x)).reduce((a,u)=>a+capFoot(u),0)/D.A*100))})),stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,
+  drawChart(mk('cvCapProj',500,sel),{title:'Space capacity – '+(gm==='job'?'by project':gm==='id'?'by plantroom':'by status')+tag,labels:lab,full,series:grp.map(x=>({name:x.g.length>18?x.g.slice(0,17)+'…':x.g,color:x.color,v:D.wk.map(w=>Math.round(w.us.filter(u=>inG(u,x)).reduce((a,u)=>a+capFoot(u),0)/D.A*100))})),stacked:true,unit:'%',ref:100,refName:'100% of usable floor',mark:D.cur,
     det:(i,k)=>{const a=D.wk[i].us.filter(u=>k==null||inG(u,grp[k])).sort((a,b)=>capFoot(b)-capFoot(a));return a.map(u=>fp(u)+' · '+(planOf(u).p0?fmtS(planOf(u).p0)+' → '+fmtS(planOf(u).p1):''))},
     sub:'Each colour is one '+(gm==='job'?'project':gm==='id'?'plantroom':'status')+' (use the selector above to change). Hover for what is in a week, click a bar to pin the list.'});
   // output: workstreams completed per week, stacked by workstream
@@ -1917,37 +1950,37 @@ function drawAllCharts(){
   const bucket=t=>{const k=Math.floor((wkStart(t)-ow[0])/WEEK);return k>=0&&k<ow.length?k:-1};
   const wsHue=['#1e5aa8','#0d9488','#7c3aed','#d97706','#dc2626','#0891b2','#65a30d','#db2777'];
   const tk=WORKSTREAMS.map(()=>ow.map(()=>[])),st=ow.map(()=>[]),sent=ow.map(()=>[]);
-  units.forEach(u=>{const w=u.work||{};WORKSTREAMS.forEach((x,j)=>{const r=w[x[0]];if(r&&r.at){const k=bucket(+new Date(r.at));if(k>=0)tk[j][k].push(u.id+' · '+x[1])}});
+  UL().forEach(u=>{const w=u.work||{};WORKSTREAMS.forEach((x,j)=>{const r=w[x[0]];if(r&&r.at){const k=bucket(+new Date(r.at));if(k>=0)tk[j][k].push(u.id+' · '+x[1])}});
     const d=D.SD.get(u.id)||{};if(d.started){const k=bucket(+d.started);if(k>=0)st[k].push(u.id+' · '+capJob(u))}if(d.shipped){const k=bucket(+d.shipped);if(k>=0)sent[k].push(u.id+' · '+capJob(u))}});
   const ofull=ow.map(w=>'Week '+weekLab(w)+' · from '+fmtS(w)),tot=ow.map((_,i)=>tk.reduce((a,s)=>a+s[i].length,0));
-  drawChart(mk('cvOut',440),{title:'Output per week: workstreams completed',labels:ow.map(weekLab),full:ofull,series:WORKSTREAMS.map((x,j)=>({name:x[1].split(' & ')[0],color:wsHue[j%8],v:tk[j].map(a=>a.length)})),stacked:true,mark:ow.length-1,ylab:'workstreams ticked',
+  drawChart(mk('cvOut',440),{title:'Output per week: workstreams completed'+tag,labels:ow.map(weekLab),full:ofull,series:WORKSTREAMS.map((x,j)=>({name:x[1].split(' & ')[0],color:wsHue[j%8],v:tk[j].map(a=>a.length)})),stacked:true,mark:ow.length-1,ylab:'workstreams ticked',
     note:'Total '+tot.reduce((a,b)=>a+b,0)+' in 12 weeks · avg '+Math.round(tot.reduce((a,b)=>a+b,0)/12*10)/10+'/wk',
     det:(i,k)=>(k==null?tk.flatMap(s=>s[i]):tk[k][i]),sub:'Each colour is a workstream ticked off by phone, NFC or the dashboard. Hover a week to see which plantrooms.'});
-  drawChart(mk('cvFlow',400),{title:'Plantrooms started vs sent for delivery per week',labels:ow.map(weekLab),full:ofull,series:[{name:'Started',color:'#d97706',v:st.map(a=>a.length)},{name:'Sent for delivery',color:'#2563eb',v:sent.map(a=>a.length)}],mark:ow.length-1,ylab:'plantrooms',
+  drawChart(mk('cvFlow',400),{title:'Plantrooms started vs sent for delivery per week'+tag,labels:ow.map(weekLab),full:ofull,series:[{name:'Started',color:'#d97706',v:st.map(a=>a.length)},{name:'Sent for delivery',color:'#2563eb',v:sent.map(a=>a.length)}],mark:ow.length-1,ylab:'plantrooms',
     det:(i,k)=>k==null?st[i].map(x=>'Started: '+x).concat(sent[i].map(x=>'Sent: '+x)):(k===0?st[i]:sent[i]),sub:'If started stays above sent the warehouse is filling up; the reverse means it is emptying.'});
   // progress by workstream: done in warehouse / done and sent / still to do
-  const inw=[...units.values()].filter(u=>inWh(u)),sentU=[...units.values()].filter(u=>u.status!=='not_started'&&!inWh(u));
+  const inw=UL().filter(u=>inWh(u)||(SU&&u.status==='not_started')),sentU=UL().filter(u=>u.status!=='not_started'&&!inWh(u));
   const sw=WORKSTREAMS.map(x=>({dw:inw.filter(u=>workOf(u)[x[0]]),td:inw.filter(u=>!workOf(u)[x[0]]),sn:sentU.filter(u=>workOf(u)[x[0]])}));
   const short=WORKSTREAMS.map(x=>x[1].split(' & ')[0].split(' (')[0]);
   const worst=sw.reduce((a,s,j)=>s.td.length>sw[a].td.length?j:a,0);
-  drawChart(mk('cvStreams',440),{title:'Progress by workstream',labels:short,full:WORKSTREAMS.map(x=>x[1]),series:[{name:'Done · in warehouse',color:'#0d9488',v:sw.map(s=>s.dw.length)},{name:'Still to do · in warehouse',color:'#f59e0b',v:sw.map(s=>s.td.length)},{name:'Done · already sent',color:'#94a3b8',v:sw.map(s=>s.sn.length)}],stacked:true,ylab:'plantrooms',
+  drawChart(mk('cvStreams',440),{title:'Progress by workstream'+tag,labels:short,full:WORKSTREAMS.map(x=>x[1]),series:[{name:'Done · in warehouse',color:'#0d9488',v:sw.map(s=>s.dw.length)},{name:'Still to do · in warehouse',color:'#f59e0b',v:sw.map(s=>s.td.length)},{name:'Done · already sent',color:'#94a3b8',v:sw.map(s=>s.sn.length)}],stacked:true,ylab:'plantrooms',
     note:inw.length?'Most still to do: '+short[worst]+' ('+sw[worst].td.length+')':'',
     det:(i,k)=>k==null?sw[i].td.map(u=>'To do: '+u.id).concat(sw[i].dw.map(u=>'Done: '+u.id)):[sw[i].dw,sw[i].td,sw[i].sn][k].map(u=>u.id+' · '+capJob(u)),sub:'Amber = work still to do on plantrooms in the warehouse. Click a bar to list the plantrooms.'});
   // status mix
   const keys=['not_started','started','built','shipped','on_site','complete'],scol=k=>'#'+STATUS[k].color.toString(16).padStart(6,'0');
-  const byS=keys.map(k=>[...units.values()].filter(u=>(LEGACY[u.status]||u.status)===k));
-  drawChart(mk('cvMix',360),{title:'Plantrooms by status',labels:keys.map(k=>STATUS[k].label),series:[{name:'',color:'#475569',v:byS.map(a=>a.length),cf:(v,i)=>scol(keys[i])}],keys:keys.map((k,i)=>({name:STATUS[k].label,color:scol(k),match:(v,j)=>j===i})),ylab:'plantrooms',
+  const byS=keys.map(k=>UL().filter(u=>(LEGACY[u.status]||u.status)===k));
+  drawChart(mk('cvMix',360),{title:'Plantrooms by status'+tag,labels:keys.map(k=>STATUS[k].label),series:[{name:'',color:'#475569',v:byS.map(a=>a.length),cf:(v,i)=>scol(keys[i])}],keys:keys.map((k,i)=>({name:STATUS[k].label,color:scol(k),match:(v,j)=>j===i})),ylab:'plantrooms',
     det:i=>byS[i].map(u=>u.id+' · '+capJob(u)),sub:'Click a key to hide a status. Hover a bar for the plantrooms in it.'});
   // schedule health
-  const wh=[...units.values()].filter(u=>inWh(u)).map(u=>({u,d:Math.round((planOf(u).p1-D.now)/DAY)})).sort((a,b)=>a.d-b.d);
+  const wh=UL().filter(u=>SU||inWh(u)).map(u=>({u,d:Math.round((planOf(u).p1-D.now)/DAY)})).sort((a,b)=>a.d-b.d);
   const late=wh.filter(x=>x.d<0).length;
-  drawChart(mk('cvLate',460),{title:'Schedule health: days to planned finish (in the warehouse)',labels:wh.map(x=>x.u.id),series:[{name:'',color:'#16a34a',v:wh.map(x=>x.d),cf:v=>v<0?'#dc2626':v<7?'#f59e0b':'#16a34a'}],
+  drawChart(mk('cvLate',460),{title:'Schedule health: days to planned finish (in the warehouse)'+tag,labels:wh.map(x=>x.u.id),series:[{name:'',color:'#16a34a',v:wh.map(x=>x.d),cf:v=>v<0?'#dc2626':v<7?'#f59e0b':'#16a34a'}],
     keys:[{name:'Late (past planned finish)',color:'#dc2626',match:v=>v<0},{name:'Under 1 week left',color:'#f59e0b',match:v=>v>=0&&v<7},{name:'On track (1 week or more)',color:'#16a34a',match:v=>v>=7}],rot:true,ylab:'days',note:late?late+' late':'None late',
     det:i=>{const x=wh[i],p=planOf(x.u),n=WORKSTREAMS.filter(w=>workOf(x.u)[w[0]]).length;return [capJob(x.u)+' · '+STATUS[LEGACY[x.u.status]||x.u.status].label,'Planned '+fmtS(p.p0)+' → '+fmtS(p.p1)+(p.dflt?' (default dates)':''),n+' of '+WORKSTREAMS.length+' workstreams done',x.d<0?(-x.d)+' days past planned finish':x.d+' days left']},sub:'Sorted most late first. Hover a bar for the plantroom’s dates and workstream progress.'});
   // planned vs actual
-  const done=[...units.values()].filter(u=>{const d=D.SD.get(u.id)||{};return d.started&&d.shipped&&!planOf(u).dflt}).map(u=>{const d=D.SD.get(u.id),p=planOf(u);return {u,id:u.id,plan:Math.round((p.p1-p.p0)/DAY),act:Math.max(0,Math.round((+d.shipped-+d.started)/DAY)),d}});
+  const done=UL().filter(u=>{const d=D.SD.get(u.id)||{};return d.started&&d.shipped&&!planOf(u).dflt}).map(u=>{const d=D.SD.get(u.id),p=planOf(u);return {u,id:u.id,plan:Math.round((p.p1-p.p0)/DAY),act:Math.max(0,Math.round((+d.shipped-+d.started)/DAY)),d}});
   const avgv=done.length?Math.round(done.reduce((a,x)=>a+x.act-x.plan,0)/done.length*10)/10:0;
-  drawChart(mk('cvDwell',400),{title:'Time in the warehouse: planned vs actual (days)',labels:done.map(x=>x.id),series:[{name:'Planned',color:'#94a3b8',v:done.map(x=>x.plan)},{name:'Actual (started to sent)',color:'#2563eb',v:done.map(x=>x.act)}],rot:true,ylab:'days',note:done.length?'Avg '+(avgv>0?'+':'')+avgv+' days vs plan':'',
+  drawChart(mk('cvDwell',400),{title:'Time in the warehouse: planned vs actual (days)'+tag,labels:done.map(x=>x.id),series:[{name:'Planned',color:'#94a3b8',v:done.map(x=>x.plan)},{name:'Actual (started to sent)',color:'#2563eb',v:done.map(x=>x.act)}],rot:true,ylab:'days',note:done.length?'Avg '+(avgv>0?'+':'')+avgv+' days vs plan':'',
     det:i=>{const x=done[i];return [capJob(x.u),'Planned '+x.plan+' days: '+fmtS(planOf(x.u).p0)+' → '+fmtS(planOf(x.u).p1),'Actual '+x.act+' days: '+fmtS(+x.d.started)+' → '+fmtS(+x.d.shipped),(x.act-x.plan>0?'+':'')+(x.act-x.plan)+' days vs plan']},sub:'Only plantrooms that have been started and sent. Taller blue than grey = ran over.'});
   return D;
 }
@@ -1977,7 +2010,7 @@ function drawSheet(cv,monthStr,mode){
   // legend
   c.font='24px Inter,Arial,sans-serif';c.fillStyle='#fef08a';c.fillRect(560,32,48,48);c.fillStyle='#fbbf24';c.fillRect(560,92,48,48);c.fillStyle='#1f2937';
   c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',622,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',622,124);
-  ['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(1120+i*24,32,22,40)});c.fillStyle='#fff';c.font='bold 14px Inter,Arial,sans-serif';c.fillStyle='#334155';c.font='17px Inter,Arial,sans-serif';c.textAlign='right';c.fillText('Plantroom planned in the warehouse on '+fmtS(t),W-40,50);c.fillText('Colour = key in the table below',W-40,74);c.textAlign='left';
+  c.font='17px Inter,Arial,sans-serif';const ltx='Plantroom planned in the warehouse on '+fmtS(t),lw=Math.max(c.measureText(ltx).width,c.measureText('Colour = key in the table below').width);['#b91c1c','#16a34a','#7e22ce'].forEach((k,i)=>{c.fillStyle=k;c.fillRect(W-40-lw-90+i*24,32,22,40)});c.fillStyle='#334155';c.textAlign='right';c.fillText(ltx,W-40,50);c.fillText('Colour = key in the table below',W-40,74);c.textAlign='left';
   // plan area: the internal floor is drawn as large as the page allows; the yard is a labelled band above it (not to scale)
   const px=40,py=165,pw=W-80,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min(pw/fw,520/fh),ox=px+(pw-fw*sc)/2,oy=py+104;
   const X=x=>ox+(x-F.x0)*sc,Z=z=>oy+(z-F.z0)*sc;
@@ -2262,11 +2295,11 @@ function drawRestr(svg,u,rt){drawSpots(svg,u,rt);
 }
 function drawMapNow(){
   const svg=$('svg');const {w,h}=mapSize();svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.textContent='';
-  svg.appendChild(svgEl('rect',{x:0,y:0,width:w,height:h,fill:'#cfe3f2'}));
+  svg.appendChild(svgEl('rect',{x:0,y:0,width:w,height:h,fill:document.body.classList.contains('twin')?'#0a1830':'#cfe3f2'}));
   landProj.forEach(f=>{
     let d='';f.pts.forEach((p,i)=>{d+=(i?'L':'M')+(mv.ox+p[0]*mv.size).toFixed(1)+' '+(mv.oy+p[1]*mv.size).toFixed(1)});d+='Z';
     const home=f.c==='826'||f.c==='372';
-    svg.appendChild(svgEl('path',{d,fill:home?'#f4f1e8':'#e5e8ec',stroke:'#9aa7b4','stroke-width':home?0.8:0.5,'stroke-linejoin':'round'}));
+    svg.appendChild(svgEl('path',{d,fill:document.body.classList.contains('twin')?(home?'#173152':'#10213b'):(home?'#f4f1e8':'#e5e8ec'),stroke:document.body.classList.contains('twin')?'#2c5a8c':'#9aa7b4','stroke-width':home?0.8:0.5,'stroke-linejoin':'round'}));
   });
   if(!landProj.length){const t=svgEl('text',{x:20,y:30,fill:'#667085','font-size':13});t.textContent='Loading map…';svg.appendChild(t)}
   // planned routes: every plantroom still to be delivered, site taken from its name, drawn faint
@@ -2511,15 +2544,6 @@ function paintDock(){
   if(show&&chOpen){try{drawAllCharts()}catch(e){console.error(e)}}
   st.style.setProperty('--dk',show?dk.offsetHeight+'px':'0px');st.style.setProperty('--cb',show?(dk.offsetHeight+58)+'px':'0px')}
 
-/* hover a dock chart: enlarge it so it can be read */
-(function(){const h=$('chHost');if(!h)return;
-  h.addEventListener('pointerover',e=>{const cv=e.target&&e.target.closest?e.target.closest('canvas'):null;if(!cv||cv.classList.contains('zoom'))return;
-    const r=cv.getBoundingClientRect(),W=Math.min(innerWidth-24,920),H=Math.round(W*cv.height/cv.width);
-    const l=Math.max(12,Math.min(innerWidth-W-12,r.left+r.width/2-W/2)),t=Math.max(8,r.bottom-H);
-    cv.style.setProperty('left',l+'px','important');cv.style.setProperty('top',t+'px','important');cv.style.setProperty('width',W+'px','important');cv.style.setProperty('height',H+'px','important');cv.classList.add('zoom');
-    cv.addEventListener('pointerleave',()=>{cv.classList.remove('zoom');['left','top','width','height'].forEach(k=>cv.style.removeProperty(k))},{once:true})});
-})();
-window.addEventListener('resize',()=>{try{dockSoon()}catch(e){}});
 function dockSoon(){clearTimeout(chT);chT=setTimeout(paintDock,350)}
 $('chTog').addEventListener('click',()=>{chOpen=!chOpen;try{localStorage.setItem('7ew-cho',chOpen?'1':'0')}catch(e){}paintDock()});
 function refresh(){try{dockSoon()}catch(e){}try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
@@ -2851,6 +2875,18 @@ function renderCal(){
       ab.title=u.id+': started '+fmtD(i.s0)+(i.st==='shipped'?', sent '+fmtD(i.end):', in the warehouse now')+' (updates by scan / NFC only)\n'+planNote(u,i.pl,SD);ab.style.pointerEvents='none';tr.appendChild(ab)}
     r.appendChild(tr);r.addEventListener('click',()=>select(u.id,false));
     grid.appendChild(r)});
+  // quick-add row: type a name, press Enter
+  {const nr=el('div','calrow calnew adm'),nl=el('div','callab'),ni=document.createElement('input');ni.type='text';ni.placeholder='+ New plantroom: type the name and press Enter';ni.autocomplete='off';
+    nl.style.width='min(520px,92vw)';ni.style.cssText='width:100%;box-sizing:border-box;padding:5px 8px';nl.appendChild(ni);nr.appendChild(nl);grid.appendChild(nr);
+    ni.addEventListener('click',e=>e.stopPropagation());
+    ni.addEventListener('keydown',async e=>{if(e.key!=='Enter')return;e.preventDefault();const name=ni.value.trim();if(!name)return;ni.disabled=true;
+      try{const ids=[...allUnits.keys(),...units.keys()].map(k=>{const m=/(\d+)$/.exec(k);return m?+m[1]:0});const pf=SITE_DEF().pfx||'PR-';const id=pf+String(Math.max(0,...ids)+1).padStart(3,'0');
+        const t=typeSize(name),l=t.hit?t.len:6,w=t.hit?t.wid:3;
+        const u={id,name,job:'',status:'not_started',site:SITE,len:l,wid:w,hgt:0,sizeStatus:'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+        await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
+        ni.value='';ni.placeholder='Added '+id+' \u2013 type another name and press Enter'}
+      catch(err){ni.placeholder='Could not add: '+(err&&err.message||'error')}
+      ni.disabled=false;setTimeout(()=>{const x=document.querySelector('.calnew input');if(x)x.focus()},400)})}
   const line=el('div','calnow');line.style.left=(LW+X(now))+'px';grid.appendChild(line);
   body.appendChild(grid);
   if(!body._sc){body._sc=1;body.scrollLeft=Math.max(0,X(now)-200)}
@@ -3297,15 +3333,15 @@ function twHealth(u,W,now){const n=wDoneN(u),N=WORKSTREAMS.length,pct=n/N,its=W.
   return {tag,cls,pct,n,N}}
 function twHud(){
   const on=TWIN&&tab==='3d'&&!MOB;['twT','twL','twR'].forEach(i=>{$(i).style.display=on?(i==='twT'?'flex':'block'):'none'});if(!on)return;
-  const UL=[...units.values()],now=Date.now(),W=warnAll(),wh=UL.filter(inWh),A=capUsable(),used=wh.reduce((a,u)=>a+capFoot(u),0),
+  const SU=selected&&units.get(selected)||null,UL=SU?[SU]:[...units.values()],now=Date.now(),W=SU?warnAll().filter(i=>i.ids&&i.ids.includes(SU.id)):warnAll(),wh=SU?[SU]:UL.filter(inWh),A=capUsable(),used=wh.reduce((a,u)=>a+capFoot(u),0),
     H=wh.map(u=>({u,h:twHealth(u,W,now)})),late=H.filter(x=>x.h.cls==='crit').length,ready=H.filter(x=>x.h.tag==='READY').length,
     prog=H.length?H.reduce((a,x)=>a+x.h.pct,0)/H.length:0,nr=W.filter(i=>i.sev==='r').length,na=W.filter(i=>i.sev==='a').length,
     sys=nr?['CRITICAL','crit']:na?['ATTENTION','watch']:['NOMINAL','ok'];
   const tm=new Date();
   $('twT').innerHTML='<div class="twtt"><i></i><div><b>DIGITAL TWIN COMMAND CENTRE</b><small>7B ENTERPRISE WAY · LIVE WAREHOUSE TWIN</small></div></div><div class="twst"><span>SYSTEM <b class="'+sys[1]+'">'+sys[0]+'</b></span><span>IN WAREHOUSE <b>'+wh.length+'</b></span><span>ALARMS <b class="'+(nr?'crit':na?'watch':'ok')+'">'+(nr+na)+'</b></span></div><div class="twck"><b id="twClock">'+tm.toLocaleTimeString('en-GB')+'</b><small>'+tm.toLocaleDateString('en-GB',{weekday:'long',day:'2-digit',month:'short',year:'numeric'}).toUpperCase()+'</small></div>';
   const kp=(l,v,u2,c)=>'<div class="twk"><small>'+l+'</small><b class="'+(c||'')+'">'+v+'<em>'+(u2||'')+'</em></b></div>';
-  const rows=H.sort((a,b)=>({crit:0,watch:1,info:2,ok:3}[a.h.cls]-{crit:0,watch:1,info:2,ok:3}[b.h.cls])).slice(0,9).map(x=>'<div class="twrow" data-id="'+x.u.id+'"><i class="'+x.h.cls+'"></i><span>'+x.u.id+'</span><div class="twbar"><u class="'+x.h.cls+'" style="width:'+Math.round(x.h.pct*100)+'%"></u></div><em>'+Math.round(x.h.pct*100)+'%</em><b class="'+x.h.cls+'">'+x.h.tag+'</b></div>').join('')||'<div class="twnone">Nothing in the warehouse yet</div>';
-  $('twL').innerHTML='<div class="twh">WAREHOUSE OVERVIEW<span>LIVE</span></div><div class="twg">'+kp('FLOOR USED',Math.round(A?used/A*100:0),'%')+kp('IN WAREHOUSE',wh.length)+kp('READY TO SHIP',ready,'','info')+kp('LATE / CRIT',late,'',late?'crit':'ok')+'</div><div class="twh">PLANTROOM STATUS<span>'+H.length+' NODES</span></div><div class="twl">'+rows+'</div>';
+  const rows=SU?WORKSTREAMS.map(x=>{const d=!!workOf(SU)[x[0]];return '<div class="twrow"><i class="'+(d?'ok':'watch')+'"></i><span style="width:auto;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+x[1].split(' & ')[0].split(' (')[0]+'</span><b class="'+(d?'ok':'watch')+'">'+(d?'DONE':'TO DO')+'</b></div>'}).join(''):H.sort((a,b)=>({crit:0,watch:1,info:2,ok:3}[a.h.cls]-{crit:0,watch:1,info:2,ok:3}[b.h.cls])).slice(0,9).map(x=>'<div class="twrow" data-id="'+x.u.id+'"><i class="'+x.h.cls+'"></i><span>'+x.u.id+'</span><div class="twbar"><u class="'+x.h.cls+'" style="width:'+Math.round(x.h.pct*100)+'%"></u></div><em>'+Math.round(x.h.pct*100)+'%</em><b class="'+x.h.cls+'">'+x.h.tag+'</b></div>').join('')||'<div class="twnone">Nothing in the warehouse yet</div>';
+  $('twL').innerHTML='<div class="twh">'+(SU?SU.id+' OVERVIEW':'WAREHOUSE OVERVIEW')+'<span>'+(SU?'SELECTED':'LIVE')+'</span></div><div class="twg">'+kp(SU?'SHARE OF FLOOR':'FLOOR USED',Math.round(A?used/A*100:0),'%')+kp('IN WAREHOUSE',SU?(inWh(SU)?'YES':'NO'):wh.length)+kp('READY TO SHIP',ready,'','info')+kp('LATE / CRIT',late,'',late?'crit':'ok')+'</div><div class="twh">'+(SU?'WORKSTREAMS':'PLANTROOM STATUS')+'<span>'+(SU?wDoneN(SU)+'/'+WORKSTREAMS.length+' DONE':H.length+' NODES')+'</span></div><div class="twl">'+rows+'</div>';
   [...$('twL').querySelectorAll('.twrow')].forEach(r=>r.addEventListener('click',()=>{try{select(r.dataset.id,true)}catch(e){}}));
   let sf='';try{const S=safStats();sf='<div class="twsf"><span>EXITS CLEAR <b class="'+(S.blockedExit.length?'crit':'ok')+'">'+(DOORS.length-S.blockedExit.length)+'/'+DOORS.length+'</b></span><span>WALKWAYS <b class="'+(S.walkBlocked&&S.walkBlocked.length?'crit':'ok')+'">'+((S.walkTot||0)-(S.walkBlocked||[]).length)+'/'+(S.walkTot||0)+'</b></span><span>MIN GAP <b>'+(isFinite(S.gap)?S.gap.toFixed(1)+' m':'–')+'</b></span></div>'}catch(e){}
   const al=W.slice().sort((a,b)=>({r:0,a:1,g:2}[a.sev]-{r:0,a:1,g:2}[b.sev])).slice(0,4).map(i=>'<div class="twal" data-w="1"><b class="'+(i.sev==='r'?'crit':i.sev==='a'?'watch':'info')+'">'+(i.sev==='r'?'CRIT':i.sev==='a'?'MAJOR':'INFO')+'</b><span>'+String(i.title).replace(/</g,'&lt;')+'</span></div>').join('')||'<div class="twnone">No active alarms</div>';
@@ -3319,7 +3355,7 @@ const twinGrid=(function(){const g=new THREE.GridHelper(520,104,0x22d3ee,0x16406
 const lightH=scene.children.find(o=>o.isHemisphereLight),bg0=scene.background;
 function twinBg(){const c=document.createElement('canvas');c.width=2;c.height=256;const x=c.getContext('2d'),gr=x.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#060b16');gr.addColorStop(.6,'#0b1730');gr.addColorStop(1,'#10264a');x.fillStyle=gr;x.fillRect(0,0,2,256);return new THREE.CanvasTexture(c)}
 const twinBgTex=twinBg();
-function twSync(){document.body.classList.toggle('twin',TWIN&&tab==='3d')}
+function twSync(){document.body.classList.toggle('twin',!!TWIN)}
 function applyTwin(on){TWIN=on;twSync();$('tTwin').setAttribute('aria-pressed',on);
   scene.background=on?twinBgTex:bg0;twinGrid.visible=false;
   if(lightH){lightH.color.set(on?0x8fb8ff:0xffffff);lightH.groundColor.set(on?0x0a1426:0xaab3be);lightH.intensity=on?0.75:0.85}
