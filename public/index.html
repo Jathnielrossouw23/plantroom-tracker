@@ -456,6 +456,15 @@ body.twin #chDock .chr .btn{color:#bfe3ff}
 #chDock{background:transparent!important;box-shadow:none!important;backdrop-filter:none!important}body.twin #chDock{background:transparent!important;box-shadow:none!important}
 #chDock{background:rgba(255,255,255,.5)!important}body.twin #chDock{background:rgba(7,16,34,.5)!important}
 
+#chDock .capcard{width:420px;height:166px}
+#chDock canvas.zoom{position:fixed!important;z-index:70;background:#fff;border:1px solid #94a3b8;border-radius:14px;box-shadow:0 10px 36px rgba(15,23,42,.35);padding:6px;box-sizing:border-box;cursor:crosshair}
+body.twin #chDock canvas.zoom{background:#f1f5f9;border-color:#a8b5c4;box-shadow:none}
+#chDock{background:rgba(255,255,255,.72)!important;backdrop-filter:blur(8px) saturate(1.1)!important;-webkit-backdrop-filter:blur(8px) saturate(1.1)!important}body.twin #chDock{background:rgba(8,20,42,.7)!important}
+#chDock,body.twin #chDock{background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#chDock::before{content:'';position:absolute;inset:0;border-radius:14px;background:rgba(255,255,255,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:-1;pointer-events:none}
+body.twin #chDock::before{background:rgba(8,20,42,.7)}
+#chDock:has(canvas.zoom){z-index:40!important}
+
 </style>
 </head>
 <body>
@@ -2492,6 +2501,15 @@ function paintDock(){
   $('chTog').innerHTML=chOpen?'&#9662; Charts':'&#9652; Charts';
   if(show&&chOpen){try{drawAllCharts()}catch(e){console.error(e)}}
   st.style.setProperty('--dk',show?dk.offsetHeight+'px':'0px');st.style.setProperty('--cb',show?(dk.offsetHeight+58)+'px':'0px')}
+
+/* hover a dock chart: enlarge it so it can be read */
+(function(){const h=$('chHost');if(!h)return;
+  h.addEventListener('pointerover',e=>{const cv=e.target&&e.target.closest?e.target.closest('canvas'):null;if(!cv||cv.classList.contains('zoom'))return;
+    const r=cv.getBoundingClientRect(),W=Math.min(innerWidth-24,920),H=Math.round(W*cv.height/cv.width);
+    const l=Math.max(12,Math.min(innerWidth-W-12,r.left+r.width/2-W/2)),t=Math.max(8,r.bottom-H);
+    cv.style.setProperty('left',l+'px','important');cv.style.setProperty('top',t+'px','important');cv.style.setProperty('width',W+'px','important');cv.style.setProperty('height',H+'px','important');cv.classList.add('zoom');
+    cv.addEventListener('pointerleave',()=>{cv.classList.remove('zoom');['left','top','width','height'].forEach(k=>cv.style.removeProperty(k))},{once:true})});
+})();
 function dockSoon(){clearTimeout(chT);chT=setTimeout(paintDock,350)}
 $('chTog').addEventListener('click',()=>{chOpen=!chOpen;try{localStorage.setItem('7ew-cho',chOpen?'1':'0')}catch(e){}paintDock()});
 function refresh(){try{dockSoon()}catch(e){}try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
