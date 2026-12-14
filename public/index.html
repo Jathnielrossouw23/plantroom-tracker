@@ -464,6 +464,13 @@ body.twin #chDock canvas.zoom{background:#f1f5f9;border-color:#a8b5c4;box-shadow
 #chDock::before{content:'';position:absolute;inset:0;border-radius:14px;background:rgba(255,255,255,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:-1;pointer-events:none}
 body.twin #chDock::before{background:rgba(8,20,42,.7)}
 #chDock:has(canvas.zoom){z-index:40!important}
+/* plantroom list: same glass look as the chart strip */
+#bottom{background:transparent!important;border-top:0!important}
+#bottom section{background:rgba(255,255,255,.72)!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid #cbd5e1;border-radius:14px;box-shadow:none}
+body.twin #bottom section{background:rgba(8,20,42,.7)!important;border-color:#1f5a8c}
+#bottom .item{transition:background .12s,box-shadow .12s}
+#bottom .item:hover{background:rgba(34,211,238,.12);box-shadow:inset 3px 0 0 #22d3ee;border-radius:8px}
+#bottom .item:hover .nm,#bottom .item:hover .id{font-weight:700}
 
 </style>
 </head>
