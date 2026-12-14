@@ -471,6 +471,7 @@ body.twin #bottom section{background:rgba(8,20,42,.7)!important;border-color:#1f
 #bottom .item{transition:background .12s,box-shadow .12s}
 #bottom .item:hover{background:rgba(34,211,238,.12);box-shadow:inset 3px 0 0 #22d3ee;border-radius:8px}
 #bottom .item:hover .nm,#bottom .item:hover .id{font-weight:700}
+#chDock .capcard{width:var(--cw,420px)!important;height:calc(var(--cw,420px)*.3947)!important}#chDock .capcard canvas:not(.zoom){width:var(--cw,420px)!important;height:calc(var(--cw,420px)*.3947)!important}
 
 </style>
 </head>
@@ -2505,6 +2506,7 @@ function paintDock(){
   try{twHud()}catch(e){console.error(e)}
   const dk=$('chDock'),st=$('stage');if(!dk||!st)return;
   const show=tab==='3d'&&!MOB;dk.style.display=show?'block':'none';dk.classList.toggle('shut',!chOpen);
+  if(show){const hw=Math.max(300,$('chHost').clientWidth-20||dk.clientWidth-20),N=Math.max(1,Math.min(8,Math.floor((hw+6)/400)));dk.style.setProperty('--cw',Math.floor((hw-(N-1)*6)/N)+'px')}
   $('chTog').innerHTML=chOpen?'&#9662; Charts':'&#9652; Charts';
   if(show&&chOpen){try{drawAllCharts()}catch(e){console.error(e)}}
   st.style.setProperty('--dk',show?dk.offsetHeight+'px':'0px');st.style.setProperty('--cb',show?(dk.offsetHeight+58)+'px':'0px')}
@@ -2517,6 +2519,7 @@ function paintDock(){
     cv.style.setProperty('left',l+'px','important');cv.style.setProperty('top',t+'px','important');cv.style.setProperty('width',W+'px','important');cv.style.setProperty('height',H+'px','important');cv.classList.add('zoom');
     cv.addEventListener('pointerleave',()=>{cv.classList.remove('zoom');['left','top','width','height'].forEach(k=>cv.style.removeProperty(k))},{once:true})});
 })();
+window.addEventListener('resize',()=>{try{dockSoon()}catch(e){}});
 function dockSoon(){clearTimeout(chT);chT=setTimeout(paintDock,350)}
 $('chTog').addEventListener('click',()=>{chOpen=!chOpen;try{localStorage.setItem('7ew-cho',chOpen?'1':'0')}catch(e){}paintDock()});
 function refresh(){try{dockSoon()}catch(e){}try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
