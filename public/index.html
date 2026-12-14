@@ -505,6 +505,16 @@ body.twin .pop,body.twin #mapCtl,body.twin .mapbar{background:rgba(10,22,44,.9)!
 .calhd .calimp{display:none!important}.calrow.calnew{height:40px;border-bottom:0}.calrow.calnew .callab{border-right:0;display:flex;align-items:center}
 body.twin #whBox{background:rgba(10,22,44,.88)!important;border:1px solid #2c5a8c!important;color:#e3f0ff!important}body.twin #whBox #whLabel{color:#e3f0ff!important}body.twin #whBox input{background:#0b1a33;color:#e3f0ff;border:1px solid #2c5a8c}
 body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.wfocus{outline:2px solid #22d3ee;box-shadow:0 0 18px rgba(34,211,238,.45)}.twal{cursor:pointer}.twal:hover{background:rgba(34,211,238,.12)}.wback{margin-right:12px}
+.twmh{cursor:pointer;margin-top:4px}.twmh b.crit{color:#f87171}.twmm{display:flex;align-items:center;gap:8px;margin:0 0 8px;cursor:pointer}.twmm b{font-size:13px;color:#fff}.twmm small{font-size:8.5px;letter-spacing:.1em;color:#7fa3cf}
+.twmb{flex:1;height:7px;background:rgba(60,120,180,.25);border-radius:4px;overflow:hidden}.twmb i{display:block;height:100%;border-radius:4px}
+#twM{position:absolute;right:312px;top:56px;width:300px;max-height:calc(100% - 56px - 290px);overflow:auto;display:none;z-index:6;background:rgba(8,18,38,.82)!important}
+.twx{cursor:pointer;color:#8fb3de!important;padding:0 4px}.twg2{border-bottom:1px solid rgba(60,120,180,.18);padding:5px 0;cursor:pointer}.twg2:hover{background:rgba(34,211,238,.07)}
+.twgr{display:flex;align-items:center;gap:8px;font-size:11px;color:#d9e8fb}.twgr>span{width:92px;flex:none}.twgr b{width:34px;text-align:right;color:#fff;font-size:11px}.twgr em{font-style:normal;font-size:9px;color:#f87171;flex:none}
+.twit{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:#b8cdea;padding:3px 0 3px 12px}.twit b{color:#fff;font-weight:600;text-align:right}.twit b.crit{color:#f87171}
+.twfull{width:100%;margin-top:10px}.twls{max-height:130px!important}
+@media(max-width:820px){#twM{display:none!important}}
+#twM{position:fixed!important;top:128px!important;right:312px!important;z-index:30!important;max-height:calc(100vh - 170px)!important}
+#twM{background:rgba(8,18,38,.93)!important}
 
 </style>
 </head>
@@ -550,7 +560,7 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
       <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
-    <div id="twT"></div><div id="twL" class="twp"></div><div id="twR" class="twp"></div>
+    <div id="twT"></div><div id="twL" class="twp"></div><div id="twR" class="twp"></div><div id="twM" class="twp"></div>
     <div id="chDock"><div class="chbar"><span class="chr"><button class="btn sm" id="capAll" type="button" title="Download all charts as one PNG">PNG</button><button class="btn sm" id="chTog" type="button" aria-label="Show or hide charts" title="Show or hide charts"></button></span></div><div id="chHost"><div id="capCharts"></div></div></div>
     <div id="ovw" aria-label="Overview"></div>
     <div id="saf" aria-label="Health and safety"></div>
@@ -3334,6 +3344,43 @@ function twHealth(u,W,now){const n=wDoneN(u),N=WORKSTREAMS.length,pct=n/N,its=W.
   if(its.some(i=>i.sev==='a')){tag='WATCH';cls='watch'}
   if(late||its.some(i=>i.sev==='r')){tag=late?'LATE':'CRIT';cls='crit'}
   return {tag,cls,pct,n,N}}
+/* material storage on the dashboard: one slim row, click to open the drawer */
+let twMOpen=false;const twMG=new Set();
+function twMatData(){
+  const SU=selected&&units.get(selected)||null,rows=stock.map(s=>({s,d:s.data,left:matLeft(s),p:s.data.total?Math.max(0,Math.min(1,matLeft(s)/s.data.total)):0})),
+    lowR=rows.filter(r=>r.left<=(r.d.low||0)),G=new Map();
+  rows.forEach(r=>{const g=r.d.group||'Other',o=G.get(g)||{g,items:[],p:0,low:0};o.items.push(r);o.p+=r.p;if(r.left<=(r.d.low||0))o.low++;G.set(g,o)});
+  G.forEach(o=>{o.p=o.p/o.items.length});
+  const wk=Date.now()-7*864e5,use=new Map();
+  matlog.forEach(l=>{const d=l.data;if(d.mode==='add')return;const t=+new Date(d.t);if(!(t>=wk))return;const pr=d.plantroom||'General';if(SU&&pr!==SU.id)return;
+    const it=stock.find(x=>x.id===d.item),g=it?it.data.group||'Other':'Other',m=use.get(pr)||new Map();m.set(g,(m.get(g)||0)+(Number(d.qty)||0));use.set(pr,m)});
+  return {SU,rows,lowR,G:[...G.values()].sort((a,b)=>a.g.localeCompare(b.g)),use,all:rows.length?rows.reduce((a,r)=>a+r.p,0)/rows.length:0};
+}
+const twCol=p=>p<=.15?'#ef4444':p<=.4?'#f59e0b':'#22d3ee';
+function twMatMini(){
+  if(!stock.length)return '';
+  const D=twMatData(),c=D.lowR.length?'crit':'ok';
+  return '<div class="twh twmh" data-mm="1">MATERIAL STORAGE<span>'+(D.lowR.length?'<b class="'+c+'">'+D.lowR.length+' LOW</b> · ':'')+(twMOpen?'\u25C2 HIDE':'OPEN \u25B8')+'</span></div>'
+   +'<div class="twmm" data-mm="1"><div class="twmb"><i style="width:'+Math.round(D.all*100)+'%;background:'+twCol(D.all)+'"></i></div><b>'+Math.round(D.all*100)+'%</b><small>stocked</small></div>';
+}
+function twMatDrawer(on){
+  const d=$('twM');if(!d)return;
+  if(!on||!twMOpen||!stock.length){d.style.display='none';return}
+  const D=twMatData(),E=mEsc;
+  let h='<div class="twh">MATERIAL STORAGE<span class="twx" data-mx="1">\u2715</span></div>';
+  h+=D.G.map(o=>{const open=twMG.has(o.g),pc=Math.round(o.p*100);
+    return '<div class="twg2" data-mg="'+E(o.g)+'"><div class="twgr"><span>'+(open?'\u25BE ':'\u25B8 ')+E(o.g)+'</span><div class="twmb"><i style="width:'+pc+'%;background:'+twCol(o.p)+'"></i></div><b>'+pc+'%</b>'+(o.low?'<em>'+o.low+' low</em>':'')+'</div>'
+     +(open?o.items.map(r=>'<div class="twit"><span>'+E(r.d.name)+'</span><b class="'+(r.left<=(r.d.low||0)?'crit':'')+'">'+r.left+' '+E(r.d.unit)+'</b></div>').join(''):'')+'</div>'}).join('');
+  if(D.lowR.length)h+='<div class="twh" style="margin-top:8px">REORDER<span>'+D.lowR.length+'</span></div>'+D.lowR.slice(0,5).map(r=>'<div class="twit"><span>'+E(r.d.name)+'</span><b class="crit">'+r.left+' '+E(r.d.unit)+'</b></div>').join('');
+  h+='<div class="twh" style="margin-top:8px">USED THIS WEEK<span>'+(D.SU?D.SU.id:'ALL')+'</span></div>';
+  const ur=[...D.use].sort((a,b)=>[...b[1].values()].reduce((x,y)=>x+y,0)-[...a[1].values()].reduce((x,y)=>x+y,0)).slice(0,D.SU?1:4);
+  h+=ur.length?ur.map(([pr,m])=>'<div class="twit"><span>'+E(pr)+'</span><b>'+[...m].map(([g,q])=>E(g)+' '+Math.round(q*10)/10).join(' \u00B7 ')+'</b></div>').join(''):'<div class="twnone">Nothing logged in the last 7 days</div>';
+  h+='<button class="btn sm twfull" data-mf="1" type="button">Open full materials sheet</button>';
+  d.innerHTML=h;d.style.display='block';
+  d.querySelector('[data-mx]').addEventListener('click',()=>{twMOpen=false;twHud()});
+  d.querySelector('[data-mf]').addEventListener('click',()=>{twMOpen=false;showTab('mat')});
+  [...d.querySelectorAll('[data-mg]')].forEach(r=>r.addEventListener('click',()=>{const g=r.dataset.mg;twMG.has(g)?twMG.delete(g):twMG.add(g);twHud()}));
+}
 function twHud(){
   const on=TWIN&&tab==='3d'&&!MOB;['twT','twL','twR'].forEach(i=>{$(i).style.display=on?(i==='twT'?'flex':'block'):'none'});if(!on)return;
   const SU=selected&&units.get(selected)||null,UL=SU?[SU]:[...units.values()],now=Date.now(),W=SU?warnAll().filter(i=>i.ids&&i.ids.includes(SU.id)):warnAll(),wh=SU?[SU]:UL.filter(inWh),A=capUsable(),used=wh.reduce((a,u)=>a+capFoot(u),0),
@@ -3348,8 +3395,10 @@ function twHud(){
   [...$('twL').querySelectorAll('.twrow')].forEach(r=>r.addEventListener('click',()=>{try{select(r.dataset.id,true)}catch(e){}}));
   let sf='';try{const S=safStats();sf='<div class="twsf"><span>EXITS CLEAR <b class="'+(S.blockedExit.length?'crit':'ok')+'">'+(DOORS.length-S.blockedExit.length)+'/'+DOORS.length+'</b></span><span>WALKWAYS <b class="'+(S.walkBlocked&&S.walkBlocked.length?'crit':'ok')+'">'+((S.walkTot||0)-(S.walkBlocked||[]).length)+'/'+(S.walkTot||0)+'</b></span><span>MIN GAP <b>'+(isFinite(S.gap)?S.gap.toFixed(1)+' m':'–')+'</b></span></div>'}catch(e){}
   const al=W.slice().sort((a,b)=>({r:0,a:1,g:2}[a.sev]-{r:0,a:1,g:2}[b.sev])).map(i=>'<div class="twal" data-w="'+String(i.title+'|'+(i.ids||[]).join(',')).replace(/"/g,'&quot;')+'"><b class="'+(i.sev==='r'?'crit':i.sev==='a'?'watch':'info')+'">'+(i.sev==='r'?'CRIT':i.sev==='a'?'MAJOR':'INFO')+'</b><span>'+String(i.title).replace(/</g,'&lt;')+'</span></div>').join('')||'<div class="twnone">No active alarms</div>';
-  $('twR').innerHTML='<div class="twh">OPERATING LOAD<span>NOW</span></div><div class="twga">'+twArc(A?used/A:0,'#22d3ee','FLOOR LOAD')+twArc(prog,'#34d399','PROGRESS')+'</div>'+sf+'<div class="twh">ACTIVE ALARMS<span>'+(nr+na)+' OPEN</span></div><div class="twls">'+al+'</div>';
+  $('twR').innerHTML='<div class="twh">OPERATING LOAD<span>NOW</span></div><div class="twga">'+twArc(A?used/A:0,'#22d3ee','FLOOR LOAD')+twArc(prog,'#34d399','PROGRESS')+'</div>'+sf+twMatMini()+'<div class="twh">ACTIVE ALARMS<span>'+(nr+na)+' OPEN</span></div><div class="twls">'+al+'</div>';
+  twMatDrawer(on);
   try{const sc=$('sec');sc.style.top=($('twR').offsetTop+$('twR').offsetHeight+8)+'px'}catch(e){}
+  [...$('twR').querySelectorAll('[data-mm]')].forEach(r=>r.addEventListener('click',()=>{twMOpen=!twMOpen;twHud()}));
   [...$('twR').querySelectorAll('[data-w]')].forEach(r=>r.addEventListener('click',()=>{try{warnFocus=r.dataset.w;showTab('warn')}catch(e){}}))}
 setInterval(()=>{const c=document.getElementById('twClock');if(c)c.textContent=new Date().toLocaleTimeString('en-GB')},1000);
 /* ---------- Twin look: dark control-room appearance (scene, panels, charts) ---------- */
@@ -3440,6 +3489,7 @@ const matLeft=s=>Math.round((s.data.total-matlog.filter(l=>l.data.item===s.id).r
 const mEsc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function matUrl(id){return location.origin+'/m/'+encodeURIComponent(id)+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):'')}
 function renderMat(){
+  try{twHud()}catch(e){}
   if(!$('mat').classList.contains('on'))return;
   const rows=stock.map(s=>({s,left:matLeft(s)})).sort((a,b)=>(a.s.data.group||'').localeCompare(b.s.data.group||'')||(a.s.data.name||'').localeCompare(b.s.data.name||'',undefined,{numeric:true}));
   const low=rows.filter(r=>r.left<=(r.s.data.low||0));
