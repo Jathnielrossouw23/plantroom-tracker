@@ -517,6 +517,7 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
 #twM{background:rgba(8,18,38,.93)!important}
 #twP{position:fixed!important;top:128px!important;right:312px!important;z-index:30!important;width:300px;max-height:calc(100vh - 170px)!important;overflow:auto;display:none;background:rgba(8,18,38,.93)!important}@media(max-width:820px){#twP{display:none!important}}
 .twswap{margin-top:10px;font-size:9.5px;color:#7fa3cf;text-decoration:underline;cursor:pointer;text-align:center}
+#twW{left:10px;width:262px;background:rgba(8,18,38,.62);border:1px solid rgba(40,110,170,.55);border-radius:12px;backdrop-filter:blur(8px);padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}#twW .twgr{padding:3px 0;cursor:pointer}#twW .twgr>span{width:70px}#twW .twgr:hover{background:rgba(34,211,238,.07)}#twM{right:auto!important;left:284px!important}@media(max-width:820px){#twW{display:none!important}}
 
 </style>
 </head>
@@ -562,7 +563,7 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
       <button id="tNfc" class="ico" title="NFC tag links" aria-label="NFC tag links"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 15a4 4 0 0 1 0-6M12.5 17.5a8 8 0 0 0 0-11M16 20a12 12 0 0 0 0-16"/><circle cx="6" cy="12" r="1.2"/></svg></button>
     </div>
     <div id="lay" class="adm"><span id="layTxt" title="Generated layouts. Started plantroom spots stay locked."></span><button id="layRe" title="Generate another layout to compare. Agree keeps the one you like.">&#8635; Recycle</button><button id="layOk" title="Agree this layout (plantrooms can still be dragged to adjust)">Agree</button><button id="layCr" title="Show the crane zones, each plantroom's planned dates and its exit route to the door (line: entry point, in place, exit point; red = blocked by one finishing later)">Routes</button><button id="layClr" title="Forget the agreed spots and regenerate">Reset</button></div>
-    <div id="twT"></div><div id="twL" class="twp"></div><div id="twR" class="twp"></div><div id="twM" class="twp"></div><div id="twP" class="twp"></div>
+    <div id="twT"></div><div id="twL" class="twp"></div><div id="twR" class="twp"></div><div id="twM" class="twp"></div><div id="twP" class="twp"></div><div id="twW" class="twp"></div>
     <div id="chDock"><div class="chbar"><span class="chr"><button class="btn sm" id="capAll" type="button" title="Download all charts as one PNG">PNG</button><button class="btn sm" id="chTog" type="button" aria-label="Show or hide charts" title="Show or hide charts"></button></span></div><div id="chHost"><div id="capCharts"></div></div></div>
     <div id="ovw" aria-label="Overview"></div>
     <div id="saf" aria-label="Health and safety"></div>
@@ -1331,7 +1332,7 @@ function buildAreas(){
 buildAreas();
 function swapAreas(){areaFlip=!areaFlip;try{localStorage.setItem('7ew-aflip',areaFlip?'1':'0')}catch(e){}buildAreas();areasSync()}
 function openArea(k){twMOpen=k==='mat';twPOpen=k==='prod';try{twHud()}catch(e){}}
-function areasSync(){areaGroup.visible=!!TWIN&&tab==='3d'}
+function areasSync(){areaGroup.visible=false}
 function buildZones(){
   while(zoneGroup.children.length){const c=zoneGroup.children[0];zoneGroup.remove(c);if(c.geometry)c.geometry.dispose()}
   const flat=(r,col,op,y)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(r[1]-r[0],r[3]-r[2]),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,side:THREE.DoubleSide}));
@@ -1574,7 +1575,6 @@ canvas.addEventListener('pointerup',async e=>{
   }
   const h=rc.intersectObjects([...views.values()].filter(v=>v.group.visible).map(v=>v.mesh),false)[0];
   if(h){select(h.object.userData.id,false);return}
-  try{const a=rc.intersectObjects(areaGroup.children.filter(o=>o.userData.area),false)[0];if(a)openArea(a.object.userData.area)}catch(err){}
 });
 const hov=document.createElement('div');hov.id='hov';hov.className='hide';document.body.appendChild(hov);
 let hovQ=null;
@@ -3381,10 +3381,11 @@ function twMatData(){
 }
 const twCol=p=>p<=.15?'#ef4444':p<=.4?'#f59e0b':'#22d3ee';
 function twMatMini(){
-  if(!stock.length)return '';
+  if(!stock.length)return '<div class="twh">MATERIAL STORAGE<span>NO STOCK YET</span></div><div class="twnone">Add stock on the Materials tab</div>';
   const D=twMatData(),c=D.lowR.length?'crit':'ok';
   return '<div class="twh twmh" data-mm="1">MATERIAL STORAGE<span>'+(D.lowR.length?'<b class="'+c+'">'+D.lowR.length+' LOW</b> · ':'')+(twMOpen?'\u25C2 HIDE':'OPEN \u25B8')+'</span></div>'
-   +'<div class="twmm" data-mm="1"><div class="twmb"><i style="width:'+Math.round(D.all*100)+'%;background:'+twCol(D.all)+'"></i></div><b>'+Math.round(D.all*100)+'%</b><small>stocked</small></div>';
+   +'<div class="twmm" data-mm="1"><div class="twmb"><i style="width:'+Math.round(D.all*100)+'%;background:'+twCol(D.all)+'"></i></div><b>'+Math.round(D.all*100)+'%</b><small>stocked</small></div>'
+   +D.G.slice().sort((x,y)=>x.p-y.p).slice(0,3).map(o=>'<div class="twgr twgm" data-mm="1"><span>'+mEsc(o.g)+'</span><div class="twmb"><i style="width:'+Math.round(o.p*100)+'%;background:'+twCol(o.p)+'"></i></div><b>'+Math.round(o.p*100)+'%</b></div>').join('');
 }
 function twMatDrawer(on){
   const d=$('twM');if(!d)return;
@@ -3422,7 +3423,7 @@ function twProdDrawer(on){
 }
 function twHud(){
   try{areasSync()}catch(e){}
-  const on=TWIN&&tab==='3d'&&!MOB;['twT','twL','twR'].forEach(i=>{$(i).style.display=on?(i==='twT'?'flex':'block'):'none'});if(!on)return;
+  const on=TWIN&&tab==='3d'&&!MOB;['twT','twL','twR'].forEach(i=>{$(i).style.display=on?(i==='twT'?'flex':'block'):'none'});if(!on){['twW','twM','twP'].forEach(i=>{const e=$(i);if(e)e.style.display='none'});return}
   const SU=selected&&units.get(selected)||null,UL=SU?[SU]:[...units.values()],now=Date.now(),W=SU?warnAll().filter(i=>i.ids&&i.ids.includes(SU.id)):warnAll(),wh=SU?[SU]:UL.filter(inWh),A=capUsable(),used=wh.reduce((a,u)=>a+capFoot(u),0),
     H=wh.map(u=>({u,h:twHealth(u,W,now)})),late=H.filter(x=>x.h.cls==='crit').length,ready=H.filter(x=>x.h.tag==='READY').length,
     prog=H.length?H.reduce((a,x)=>a+x.h.pct,0)/H.length:0,nr=W.filter(i=>i.sev==='r').length,na=W.filter(i=>i.sev==='a').length,
@@ -3435,7 +3436,8 @@ function twHud(){
   [...$('twL').querySelectorAll('.twrow')].forEach(r=>r.addEventListener('click',()=>{try{select(r.dataset.id,true)}catch(e){}}));
   let sf='';try{const S=safStats();sf='<div class="twsf"><span>EXITS CLEAR <b class="'+(S.blockedExit.length?'crit':'ok')+'">'+(DOORS.length-S.blockedExit.length)+'/'+DOORS.length+'</b></span><span>WALKWAYS <b class="'+(S.walkBlocked&&S.walkBlocked.length?'crit':'ok')+'">'+((S.walkTot||0)-(S.walkBlocked||[]).length)+'/'+(S.walkTot||0)+'</b></span><span>MIN GAP <b>'+(isFinite(S.gap)?S.gap.toFixed(1)+' m':'–')+'</b></span></div>'}catch(e){}
   const al=W.slice().sort((a,b)=>({r:0,a:1,g:2}[a.sev]-{r:0,a:1,g:2}[b.sev])).map(i=>'<div class="twal" data-w="'+String(i.title+'|'+(i.ids||[]).join(',')).replace(/"/g,'&quot;')+'"><b class="'+(i.sev==='r'?'crit':i.sev==='a'?'watch':'info')+'">'+(i.sev==='r'?'CRIT':i.sev==='a'?'MAJOR':'INFO')+'</b><span>'+String(i.title).replace(/</g,'&lt;')+'</span></div>').join('')||'<div class="twnone">No active alarms</div>';
-  $('twR').innerHTML='<div class="twh">OPERATING LOAD<span>NOW</span></div><div class="twga">'+twArc(A?used/A:0,'#22d3ee','FLOOR LOAD')+twArc(prog,'#34d399','PROGRESS')+'</div>'+sf+twMatMini()+'<div class="twh">ACTIVE ALARMS<span>'+(nr+na)+' OPEN</span></div><div class="twls">'+al+'</div>';
+  $('twR').innerHTML='<div class="twh">OPERATING LOAD<span>NOW</span></div><div class="twga">'+twArc(A?used/A:0,'#22d3ee','FLOOR LOAD')+twArc(prog,'#34d399','PROGRESS')+'</div>'+sf+'<div class="twh">ACTIVE ALARMS<span>'+(nr+na)+' OPEN</span></div><div class="twls">'+al+'</div>';
+  {const w=$('twW');w.style.display=on?'block':'none';if(on){w.innerHTML=twMatMini();w.style.top=($('twL').offsetTop+$('twL').offsetHeight+8)+'px';$('twM').style.top=w.style.top;[...w.querySelectorAll('[data-mm]')].forEach(r=>r.addEventListener('click',()=>{twMOpen=!twMOpen;twPOpen=false;twHud()}))}}
   twMatDrawer(on);twProdDrawer(on);try{areasSync()}catch(e){}
   try{const sc=$('sec');sc.style.top=($('twR').offsetTop+$('twR').offsetHeight+8)+'px'}catch(e){}
   [...$('twR').querySelectorAll('[data-mm]')].forEach(r=>r.addEventListener('click',()=>{twMOpen=!twMOpen;if(twMOpen)twPOpen=false;twHud()}));
