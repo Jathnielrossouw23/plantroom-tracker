@@ -518,6 +518,12 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
 #twP{position:fixed!important;top:128px!important;right:312px!important;z-index:30!important;width:300px;max-height:calc(100vh - 170px)!important;overflow:auto;display:none;background:rgba(8,18,38,.93)!important}@media(max-width:820px){#twP{display:none!important}}
 .twswap{margin-top:10px;font-size:9.5px;color:#7fa3cf;text-decoration:underline;cursor:pointer;text-align:center}
 #twW{left:10px;width:262px;background:rgba(8,18,38,.62);border:1px solid rgba(40,110,170,.55);border-radius:12px;backdrop-filter:blur(8px);padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35)}#twW .twgr{padding:3px 0;cursor:pointer}#twW .twgr>span{width:70px}#twW .twgr:hover{background:rgba(34,211,238,.07)}#twM{right:auto!important;left:284px!important}@media(max-width:820px){#twW{display:none!important}}
+body.listBig #bottom{position:fixed!important;left:10px;right:10px;top:58px;bottom:10px;height:auto!important;z-index:45;background:rgba(5,10,22,.55)!important;backdrop-filter:blur(6px)}
+body.listBig #bottom section{height:100%;display:flex;flex-direction:column;box-sizing:border-box;background:rgba(244,247,252,.97)!important}
+body.twin.listBig #bottom section{background:rgba(7,15,32,.97)!important}
+body.listBig #bottom .list{flex:1;max-height:none!important;height:auto!important;overflow:auto}
+body.listBig #bottom .item{min-height:64px}
+body.listBig #bottom section h2{font-size:18px}
 
 </style>
 </head>
@@ -680,7 +686,7 @@ body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.w
 <div id="logModal" class="hide"><section><div style="display:flex;align-items:center;margin-bottom:8px"><h2 style="margin:0;flex:1">Movement log</h2><button class="btn sm" id="logClose">Close</button></div><div class="log" id="log"><span class="muted">Nothing logged yet.</span></div></section></div>
 <div id="bottom">
     <section>
-      <h2>Plantrooms <span id="total" class="muted"></span></h2>
+      <h2 id="listHd">Plantrooms <span id="total" class="muted"></span><button class="btn sm" id="listBig" type="button" style="float:right;margin-top:-3px" title="Show the whole list in a large view">\u2922 Expand list</button></h2>
       <div id="fitWarn" class="msg warn hide"></div>
       <div class="chips" id="chips"></div>
       <div class="list" id="list"></div>
@@ -2135,6 +2141,8 @@ $('capD').addEventListener('input',()=>drawSheet($('cvSheet'),$('capM').value,$(
 $('capTb').addEventListener('click',()=>{const T=tbGet(),q=(l,k)=>{const v=prompt(l,T[k]);if(v!==null)T[k]=v.replace(/\\n/g,'\n')};q('Project (use \\n for a new line)','proj');q('Drawing title','title');q('Project status','status');q('Revision','rev');q('Drawing number','no');q('Drawn by (initials)','drawn');q('Checked by (initials)','checked');try{localStorage.setItem('7ew-tb',JSON.stringify(T))}catch(e){}drawSheet($('cvSheet'),$('capM').value,$('capD').value)});
 const chSpanPaint=()=>{const b=$('chSpan');if(b)b.textContent=chFull?'Full programme ▸ show 6 months':'Next 6 months ▸ expand'};chSpanPaint();
 $('chSpan').addEventListener('click',()=>{chFull=!chFull;try{localStorage.setItem('7ew-chfull',chFull?'1':'0')}catch(e){}chSpanPaint();try{drawAllCharts()}catch(e){console.error(e)}});
+$('listBig').addEventListener('click',()=>{const on=document.body.classList.toggle('listBig');$('listBig').textContent=on?'\u2715 Close':'\u2922 Expand list';if(on)$('list').scrollTop=0;try{dockSoon()}catch(e){}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('listBig'))$('listBig').click()});
 $('capSheet').addEventListener('click',()=>dlCanvas($('cvSheet'),'capacity-sheet-'+$('capM').value));
 $('capAll').addEventListener('click',()=>{const cvs=[...$('capCharts').querySelectorAll('canvas')];if(!cvs.length)return;const H=cvs.reduce((a,x)=>a+x.height,0),o=document.createElement('canvas');o.width=cvs[0].width;o.height=H;const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,H);let y=0;cvs.forEach(x=>{g.drawImage(x,0,y);y+=x.height});dlCanvas(o,'capacity-charts-'+new Date().toISOString().slice(0,10))});
 
