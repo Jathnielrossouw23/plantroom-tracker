@@ -525,6 +525,8 @@ body.listBig #bottom .list{flex:1;max-height:none!important;height:auto!importan
 body.listBig #bottom .item{min-height:64px}
 body.listBig #bottom section h2{font-size:18px}
 #twM,#twP{z-index:60!important}
+#twM{padding-right:14px!important;box-sizing:border-box;overflow-x:hidden!important}
+#twM,#twP{background:#081226!important;border:1px solid rgba(40,110,170,.7);box-shadow:0 10px 40px rgba(0,0,0,.6)}
 
 </style>
 </head>
@@ -2639,7 +2641,7 @@ function paintSeg(){
   $('apply').classList.toggle('hide',u&&u.status===s&&!NEEDSITE(s));
 }
 /* ---------- chart dock along the bottom of the 3D view (the same interactive charts that used to sit in the Capacity tab) ---------- */
-let chOpen=true,chSel=0,chT=null;try{chOpen=localStorage.getItem('7ew-cho')!=='0';chSel=+localStorage.getItem('7ew-chs')||0}catch(e){}
+let chOpen=true,chSel=0,chT=null;try{chOpen=localStorage.getItem('7ew-cho')!=='0';if(localStorage.getItem('7ew-cho')===null&&innerHeight<820)chOpen=false;chSel=+localStorage.getItem('7ew-chs')||0}catch(e){}
 const CH_NAMES={cvCapWeek:'Space by week',cvCapProj:'Space by project',cvOut:'Output per week',cvFlow:'Started vs sent',cvStreams:'Progress by workstream',cvMix:'By status',cvLate:'Schedule health',cvDwell:'Time in warehouse'};
 function paintDock(){
   try{twHud()}catch(e){console.error(e)}
@@ -3472,10 +3474,10 @@ function twMatDrawer(on){
   h+='<div class="twh" style="margin-top:8px">USED THIS WEEK<span>'+(D.SU?D.SU.id:'ALL')+'</span></div>';
   const ur=[...D.use].sort((a,b)=>[...b[1].values()].reduce((x,y)=>x+y,0)-[...a[1].values()].reduce((x,y)=>x+y,0)).slice(0,D.SU?1:4);
   h+=ur.length?ur.map(([pr,m])=>'<div class="twit"><span>'+E(pr)+'</span><b>'+[...m].map(([g,q])=>E(g)+' '+Math.round(q*10)/10).join(' \u00B7 ')+'</b></div>').join(''):'<div class="twnone">Nothing logged in the last 7 days</div>';
-  h+='<button class="btn sm twfull" data-mf="1" type="button">Open full materials sheet</button><div class="twswap" data-sw="1">Areas on the wrong ends of the building? Swap</div>';
+  h+='<button class="btn sm twfull" data-mf="1" type="button">Open full materials sheet</button>';
   d.innerHTML=h;d.style.display='block';
+  {const w=$('twW').getBoundingClientRect(),vh=innerHeight,vw=innerWidth,mh=Math.max(180,vh-104-14);d.style.setProperty('max-height',mh+'px','important');const dh=Math.min(d.offsetHeight,mh);let L=w.right+10;if(L+300>vw-8)L=Math.max(8,vw-308);const T=Math.max(104,Math.min(w.top,vh-dh-14));d.style.setProperty('left',L+'px','important');d.style.setProperty('top',T+'px','important')}
   d.querySelector('[data-mx]').addEventListener('click',()=>{twMOpen=false;twHud()});
-  d.querySelector('[data-sw]').addEventListener('click',swapAreas);
   d.querySelector('[data-mf]').addEventListener('click',()=>{twMOpen=false;showTab('mat')});
   [...d.querySelectorAll('[data-mg]')].forEach(r=>r.addEventListener('click',()=>{const g=r.dataset.mg;twMG.has(g)?twMG.delete(g):twMG.add(g);twHud()}));
 }
