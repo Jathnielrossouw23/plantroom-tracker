@@ -434,16 +434,70 @@ async function roadRoute(f,t,load){
           alt:good&&good!==prim?strip(good):null,noClear:!good&&cand.every(c=>c.checked)&&prim.fails&&prim.fails.length>0,
           partial:unchecked,load}
 }
+
+/* ---- Irish Sea crossings: for a site in Great Britain the load goes warehouse -> NI port -> ferry -> GB port -> site, on the real P&O and Stena Line routes ---- */
+const FERRY_PORTS={larne:[54.8485,-5.7982],belfast:[54.6356,-5.8816],cairnP:[54.9657,-5.0152],cairnS:[54.9851,-5.0348],birk:[53.4005,-3.0150],heys:[54.0333,-2.9138]};
+const SEA_CAIRN=[[55.04,-5.17],[55.035,-5.10],[55.02,-5.04],[55.0,-5.03]];
+const FERRIES=[
+ {id:'po-larne',op:'P&O Ferries',name:'Larne – Cairnryan',a:'larne',b:'cairnP',aN:'Larne Harbour',bN:'Cairnryan (P&O)',cross:120,checkin:60,
+  sea:[[54.8485,-5.7982],[54.86,-5.76],[54.90,-5.66],[54.97,-5.45],[55.02,-5.25],...SEA_CAIRN,[54.9657,-5.0152]],
+  lim:{w:4.9,h:5.2,kg:98},phone:'+44 (0)1304 863875',email:'freightsupport@poferries.com',
+  notes:['Published maximum 4.9 m wide, 5.2 m high, 98 t','Over 3 m wide needs special arrangement booked direct with the freight office','Over 50 t has extra charges','Cairnryan has no storage for abnormal loads: arrive no earlier than 60 min before sailing and leave straight after']},
+ {id:'stena-cairn',op:'Stena Line',name:'Belfast – Cairnryan',a:'belfast',b:'cairnS',aN:'Belfast (Victoria Terminal 4)',bN:'Cairnryan (Loch Ryan Port)',cross:135,checkin:60,
+  sea:[[54.6356,-5.8816],[54.645,-5.85],[54.665,-5.78],[54.69,-5.70],[54.71,-5.60],[54.76,-5.50],[54.86,-5.32],[54.96,-5.22],...SEA_CAIRN,[54.9851,-5.0348]],
+  lim:null,phone:'+44 (0)28 9088 4062',email:'',
+  notes:['Stena Line publishes no maximum size or weight','Abnormal load: send the abnormal loads clearance request form, at least 24 h before sailing','Check in 60 min before sailing']},
+ {id:'stena-liv',op:'Stena Line',name:'Belfast – Liverpool (Birkenhead)',a:'belfast',b:'birk',aN:'Belfast (Victoria Terminal 4)',bN:'Birkenhead (Twelve Quays)',cross:480,checkin:180,
+  sea:[[54.6356,-5.8816],[54.645,-5.85],[54.665,-5.78],[54.69,-5.70],[54.71,-5.58],[54.60,-5.20],[54.30,-5.05],[54.02,-4.95],[53.85,-4.60],[53.65,-4.00],[53.55,-3.55],[53.50,-3.25],[53.44,-3.08],[53.4005,-3.0150]],
+  lim:null,phone:'+44 (0)28 9078 6095',email:'',
+  notes:['Overnight crossing, about 8 h','Stena Line publishes no maximum size or weight: abnormal load clearance form needed','Freight cut-off 3 h before sailing']},
+ {id:'stena-heys',op:'Stena Line',name:'Belfast – Heysham (freight only)',a:'belfast',b:'heys',aN:'Belfast (Victoria Terminal 4)',bN:'Heysham',cross:480,checkin:180,
+  sea:[[54.6356,-5.8816],[54.645,-5.85],[54.665,-5.78],[54.69,-5.70],[54.71,-5.58],[54.60,-5.20],[54.30,-5.05],[54.02,-4.95],[53.90,-4.50],[53.90,-3.80],[54.00,-3.20],[54.0333,-2.9138]],
+  lim:null,phone:'+44 (0)28 9078 6095',email:'',
+  notes:['Dedicated freight service, suits hazardous cargo','Stena Line publishes no maximum size or weight: abnormal load clearance form needed']}
+];
+const inGB=t=>t[1]>-5.3||(t[0]>55.3&&t[1]>-6.2);
+const inNI=f=>f[0]>53.9&&f[0]<55.4&&f[1]>-8.3&&f[1]<-5.3;
+async function ferryRoute(f,t,load){
+  const T0=Date.now(),need=['larne','belfast'],legA={},legB={};
+  await Promise.all([...new Set(FERRIES.map(x=>x.a))].map(async k=>{try{const r=await osrm([f,FERRY_PORTS[k]],false);if(r[0])legA[k]=r[0]}catch(e){}}));
+  await Promise.all([...new Set(FERRIES.map(x=>x.b))].map(async k=>{try{const r=await osrm([FERRY_PORTS[k],t],false);if(r[0])legB[k]=r[0]}catch(e){}}));
+  const opts=[];
+  FERRIES.forEach(fe=>{const A=legA[fe.a],B=legB[fe.b];if(!A||!B)return;
+    const fails=[];const L=load||{};
+    if(fe.lim){if(L.w&&L.w>fe.lim.w)fails.push({kind:'width',limit:fe.lim.w,load:L.w});if(L.h&&L.h>fe.lim.h)fails.push({kind:'height',limit:fe.lim.h,load:L.h});if(L.kg&&L.kg/1000>fe.lim.kg)fails.push({kind:'weight',limit:fe.lim.kg,load:L.kg/1000})}
+    const seaMin=fe.cross+fe.checkin,roadMin=(A.duration+B.duration)/60;
+    opts.push({fe,A,B,fails,seaMin,roadMin,total:roadMin+seaMin});
+  });
+  if(!opts.length)return null;
+  opts.sort((x,y)=>(x.fails.length>0)-(y.fails.length>0)||x.total-y.total);
+  const best=opts[0],fe=best.fe;
+  const roadA=best.A.geometry.coordinates,roadB=best.B.geometry.coordinates,seaC=fe.sea.map(p=>[p[1],p[0]]);
+  const a=thin(roadA,200),b=thin(roadB,260),coords=a.concat(seaC,b),sea=[a.length-1,a.length+seaC.length];
+  // road limits (height / width / weight signs) on both road legs
+  let fails=[],spots=[],checked=true;
+  for(const leg of [roadA,roadB]){try{const lim=await limitsAlong(leg,load||{});fails=fails.concat(lim.fails);spots=spots.concat(lim.spots)}catch(e){checked=false}if(Date.now()-T0>50000)break}
+  spots=spots.filter(s=>s.type!=='ferry');
+  const mk=(ll,nm,lims)=>({lat:ll[0],lon:ll[1],type:'ferry',name:nm,lims:lims,bad:best.fails.length>0,ferry:{op:fe.op,dur:Math.round(fe.cross/60*10)/10+' h crossing',route:fe.name,notes:fe.notes,phone:fe.phone,email:fe.email,sea:true}});
+  const lims=fe.lim?[{kind:'width',limit:fe.lim.w,fail:best.fails.some(x=>x.kind==='width')},{kind:'height',limit:fe.lim.h,fail:best.fails.some(x=>x.kind==='height')},{kind:'weight',limit:fe.lim.kg,fail:best.fails.some(x=>x.kind==='weight')}]:[];
+  spots.unshift(mk(FERRY_PORTS[fe.b],fe.op+' '+fe.name+' – arrive '+fe.bN,[]),mk(FERRY_PORTS[fe.a],fe.op+' '+fe.name+' – sails from '+fe.aN,lims));
+  best.fails.forEach(x=>fails.push({lat:FERRY_PORTS[fe.a][0],lon:FERRY_PORTS[fe.a][1],kind:x.kind,limit:x.limit,load:x.load,name:fe.op+' '+fe.name,bridge:false}));
+  const options=opts.map(o=>({id:o.fe.id,op:o.fe.op,name:o.fe.name,from:o.fe.aN,to:o.fe.bN,crossH:Math.round(o.fe.cross/6)/10,checkinMin:o.fe.checkin,totalMin:Math.round(o.total),roadKm:Math.round((o.A.distance+o.B.distance)/1000),
+    blocked:o.fails.map(x=>({kind:x.kind,limit:x.limit,load:x.load})),limitKnown:!!o.fe.lim,limits:o.fe.lim||null,notes:o.fe.notes,phone:o.fe.phone,email:o.fe.email,chosen:o===best}));
+  return {distance:best.A.distance+best.B.distance,duration:best.roadMin*60,seaMin:best.seaMin,coords,sea,fails,spots:spots.slice(0,60),checked,partial:!checked,
+          alt:null,noClear:best.fails.length>0,ferry:{chosen:fe.id,options},load}
+}
 app.get('/api/route',guard,async(req,res)=>{
   const f=String(req.query.from||'').split(',').map(Number),t=String(req.query.to||'').split(',').map(Number);
   if(f.length!==2||t.length!==2||[...f,...t].some(x=>!isFinite(x)))return res.json(null);
   const num=k=>{const v=parseFloat(req.query[k]);return isFinite(v)&&v>0?Math.round(v*10)/10:0};
-  const load={h:num('h'),w:num('w'),kg:num('kg')};
-  const key='route3:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg;
+  const load={h:num('h'),w:num('w'),kg:num('kg'),l:num('l')};
+  const key='route4:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg+':'+load.l;
   try{
     const hit=await pool.query("select data from docs where col='_cache' and id=$1",[key]);
     if(hit.rows.length)return res.json(hit.rows[0].data);
-    const v=await roadRoute(f,t,load);
+    let v=null;if(inNI(f)&&inGB(t)){try{v=await ferryRoute(f,t,load)}catch(e){console.log('ferry',e.message)}}
+    if(!v)v=await roadRoute(f,t,load);
     if(v&&!v.partial)await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
     res.json(v);
   }catch(e){console.log('route',e.message);res.json(null)}
