@@ -441,6 +441,19 @@ body.twin #sec:not(.open)>*:not(b){display:none!important}
 body.twin #sec.open{z-index:8}
 #twT{gap:16px;padding:5px 12px}#twT .twst{gap:12px}#twT .twtt b{letter-spacing:.1em;font-size:12px}
 
+/* chart dock: own rounded panel under the 3D view, not over it */
+#stage{--cb:0px}#c{bottom:var(--cb)!important;height:auto!important}
+#chDock{left:10px!important;right:10px!important;bottom:50px!important;background:rgba(255,255,255,.96)!important;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 4px 18px rgba(15,23,42,.18);text-shadow:none!important;padding:4px 0 2px;pointer-events:auto!important}
+#chDock .capcard canvas{filter:none!important}
+#chDock #chHost{padding:0 10px 6px}
+#chDock .chbar{padding:0 12px}
+#chDock .chr .btn{opacity:1;color:#334155;font-weight:600}
+#chDock.shut{padding:0}
+body.twin #chDock{background:rgba(7,16,34,.94)!important;border-color:#1f5a8c;box-shadow:0 4px 22px rgba(0,0,0,.5),0 0 14px rgba(34,211,238,.18);text-shadow:none!important}
+body.twin #chDock .capcard canvas{filter:invert(1) hue-rotate(180deg)!important}
+body.twin #chDock .chr .btn{color:#bfe3ff}
+#chDock .capcard canvas{width:420px!important;height:166px!important}#chDock #chHost{padding-bottom:4px}
+
 </style>
 </head>
 <body>
@@ -2476,7 +2489,7 @@ function paintDock(){
   const show=tab==='3d'&&!MOB;dk.style.display=show?'block':'none';dk.classList.toggle('shut',!chOpen);
   $('chTog').innerHTML=chOpen?'&#9662; Charts':'&#9652; Charts';
   if(show&&chOpen){try{drawAllCharts()}catch(e){console.error(e)}}
-  st.style.setProperty('--dk',show?dk.offsetHeight+'px':'0px')}
+  st.style.setProperty('--dk',show?dk.offsetHeight+'px':'0px');st.style.setProperty('--cb',show?(dk.offsetHeight+58)+'px':'0px')}
 function dockSoon(){clearTimeout(chT);chT=setTimeout(paintDock,350)}
 $('chTog').addEventListener('click',()=>{chOpen=!chOpen;try{localStorage.setItem('7ew-cho',chOpen?'1':'0')}catch(e){}paintDock()});
 function refresh(){try{dockSoon()}catch(e){}try{warnBadge()}catch(e){}try{paintOvw()}catch(e){}if(tab==='warn')try{renderWarn()}catch(e){}
