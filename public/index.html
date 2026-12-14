@@ -504,6 +504,7 @@ body.twin #whLabel{color:#bfe3ff}
 body.twin .pop,body.twin #mapCtl,body.twin .mapbar{background:rgba(10,22,44,.9)!important;color:var(--ink)!important}
 .calhd .calimp{display:none!important}.calrow.calnew{height:40px;border-bottom:0}.calrow.calnew .callab{border-right:0;display:flex;align-items:center}
 body.twin #whBox{background:rgba(10,22,44,.88)!important;border:1px solid #2c5a8c!important;color:#e3f0ff!important}body.twin #whBox #whLabel{color:#e3f0ff!important}body.twin #whBox input{background:#0b1a33;color:#e3f0ff;border:1px solid #2c5a8c}
+body.twin #tWarn{display:none!important}.twls{max-height:200px!important}.capw.wfocus{outline:2px solid #22d3ee;box-shadow:0 0 18px rgba(34,211,238,.45)}.twal{cursor:pointer}.twal:hover{background:rgba(34,211,238,.12)}.wback{margin-right:12px}
 
 </style>
 </head>
@@ -3018,15 +3019,17 @@ function safetyLogCard(){
   else c.appendChild(el('div','muted','Nothing logged yet.'));
   c.appendChild(el('div','muted','The people and forklifts in the 3D view are a simulation and are not counted here. Only incidents you log and the plan hazards above are real.'));
   return c}
+let warnFocus=null;
 function renderWarn(){
   const items=warnAll(),box=$('warnBody');box.textContent='';
   const nr=items.filter(i=>i.sev==='r').length,na=items.filter(i=>i.sev==='a').length;
+  {const hd=$('warn').querySelector('.caphd');if(hd&&!hd.querySelector('.wback')){const bb=el('button','btn sm wback','\u2190 Back to main screen');bb.type='button';bb.addEventListener('click',()=>{warnFocus=null;showTab('3d')});hd.insertBefore(bb,hd.firstChild)}}
   $('warnInfo').textContent=items.length?nr+' need action · '+na+' to watch · '+items.filter(i=>i.sev==='g').length+' good news':'';
   if(!items.length){const c=el('div','capcard');c.appendChild(el('div','muted','Nothing flagged: every plantroom has a clear way out on its planned date.'));box.appendChild(c);box.appendChild(safetyLogCard());return}
   [['r','Needs action'],['a','Keep an eye on'],['g','Running ahead – can go early']].forEach(g=>{
     const list=items.filter(i=>i.sev===g[0]);if(!list.length)return;
     const c=el('div','capcard');c.appendChild(el('h3','',g[1]));
-    list.forEach(i=>{const r=el('div','capw '+i.sev);const tb=el('div','wttl');[...new Set(i.ids)].forEach(id=>{const k=el('span','wkey');const sw=el('i','');sw.style.background=unitCol(id);k.appendChild(sw);k.appendChild(document.createTextNode(id));tb.appendChild(k)});r.appendChild(tb);
+    list.forEach(i=>{const r=el('div','capw '+i.sev);const wk=String(i.title+'|'+(i.ids||[]).join(','));if(wk===warnFocus){r.classList.add('wfocus');setTimeout(()=>{try{r.scrollIntoView({block:'center'})}catch(e){}},50)}const tb=el('div','wttl');[...new Set(i.ids)].forEach(id=>{const k=el('span','wkey');const sw=el('i','');sw.style.background=unitCol(id);k.appendChild(sw);k.appendChild(document.createTextNode(id));tb.appendChild(k)});r.appendChild(tb);
       r.appendChild(el('b','',i.title));r.appendChild(el('div','',i.detail));
       const bar=el('div','wact');
       const o=el('button','btn sm','Show '+i.ids[0]);o.type='button';o.addEventListener('click',()=>{select(i.ids[0],true);showTab('3d')});bar.appendChild(o);
@@ -3344,10 +3347,10 @@ function twHud(){
   $('twL').innerHTML='<div class="twh">'+(SU?SU.id+' OVERVIEW':'WAREHOUSE OVERVIEW')+'<span>'+(SU?'SELECTED':'LIVE')+'</span></div><div class="twg">'+kp(SU?'SHARE OF FLOOR':'FLOOR USED',Math.round(A?used/A*100:0),'%')+kp('IN WAREHOUSE',SU?(inWh(SU)?'YES':'NO'):wh.length)+kp('READY TO SHIP',ready,'','info')+kp('LATE / CRIT',late,'',late?'crit':'ok')+'</div><div class="twh">'+(SU?'WORKSTREAMS':'PLANTROOM STATUS')+'<span>'+(SU?wDoneN(SU)+'/'+WORKSTREAMS.length+' DONE':H.length+' NODES')+'</span></div><div class="twl">'+rows+'</div>';
   [...$('twL').querySelectorAll('.twrow')].forEach(r=>r.addEventListener('click',()=>{try{select(r.dataset.id,true)}catch(e){}}));
   let sf='';try{const S=safStats();sf='<div class="twsf"><span>EXITS CLEAR <b class="'+(S.blockedExit.length?'crit':'ok')+'">'+(DOORS.length-S.blockedExit.length)+'/'+DOORS.length+'</b></span><span>WALKWAYS <b class="'+(S.walkBlocked&&S.walkBlocked.length?'crit':'ok')+'">'+((S.walkTot||0)-(S.walkBlocked||[]).length)+'/'+(S.walkTot||0)+'</b></span><span>MIN GAP <b>'+(isFinite(S.gap)?S.gap.toFixed(1)+' m':'–')+'</b></span></div>'}catch(e){}
-  const al=W.slice().sort((a,b)=>({r:0,a:1,g:2}[a.sev]-{r:0,a:1,g:2}[b.sev])).slice(0,4).map(i=>'<div class="twal" data-w="1"><b class="'+(i.sev==='r'?'crit':i.sev==='a'?'watch':'info')+'">'+(i.sev==='r'?'CRIT':i.sev==='a'?'MAJOR':'INFO')+'</b><span>'+String(i.title).replace(/</g,'&lt;')+'</span></div>').join('')||'<div class="twnone">No active alarms</div>';
+  const al=W.slice().sort((a,b)=>({r:0,a:1,g:2}[a.sev]-{r:0,a:1,g:2}[b.sev])).map(i=>'<div class="twal" data-w="'+String(i.title+'|'+(i.ids||[]).join(',')).replace(/"/g,'&quot;')+'"><b class="'+(i.sev==='r'?'crit':i.sev==='a'?'watch':'info')+'">'+(i.sev==='r'?'CRIT':i.sev==='a'?'MAJOR':'INFO')+'</b><span>'+String(i.title).replace(/</g,'&lt;')+'</span></div>').join('')||'<div class="twnone">No active alarms</div>';
   $('twR').innerHTML='<div class="twh">OPERATING LOAD<span>NOW</span></div><div class="twga">'+twArc(A?used/A:0,'#22d3ee','FLOOR LOAD')+twArc(prog,'#34d399','PROGRESS')+'</div>'+sf+'<div class="twh">ACTIVE ALARMS<span>'+(nr+na)+' OPEN</span></div><div class="twls">'+al+'</div>';
   try{const sc=$('sec');sc.style.top=($('twR').offsetTop+$('twR').offsetHeight+8)+'px'}catch(e){}
-  [...$('twR').querySelectorAll('[data-w]')].forEach(r=>r.addEventListener('click',()=>{try{showTab('warn')}catch(e){}}))}
+  [...$('twR').querySelectorAll('[data-w]')].forEach(r=>r.addEventListener('click',()=>{try{warnFocus=r.dataset.w;showTab('warn')}catch(e){}}))}
 setInterval(()=>{const c=document.getElementById('twClock');if(c)c.textContent=new Date().toLocaleTimeString('en-GB')},1000);
 /* ---------- Twin look: dark control-room appearance (scene, panels, charts) ---------- */
 let TWIN=true;try{TWIN=localStorage.getItem('7ew-twin')!=='0'}catch(e){}
