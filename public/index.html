@@ -1549,6 +1549,7 @@ function tick(){
   if(tab!=='3d')return;
   if(sceneryGroup.visible)tickScenery(dt);
   if(window.__actTick)window.__actTick(dt);
+  if(window.__craneTick)window.__craneTick(dt);
   views.forEach(v=>{if(!v.target)return;const p=v.group.position,t=v.target;
     p.x+=(t.x-p.x)*0.12;p.z+=(t.z-p.z)*0.12;v.group.rotation.y+=(t.rot-v.group.rotation.y)*0.12;v.label.visible=labelsOn||hoverId===v.mesh.userData.id});
   zoneGroup.children.forEach(c=>{if(c.isSprite)c.visible=labelsOn});
@@ -3522,6 +3523,32 @@ function twHud(){
   [...$('twR').querySelectorAll('[data-mm]')].forEach(r=>r.addEventListener('click',()=>{twMOpen=!twMOpen;if(twMOpen)twPOpen=false;twHud()}));
   [...$('twR').querySelectorAll('[data-w]')].forEach(r=>r.addEventListener('click',()=>{try{warnFocus=r.dataset.w;showTab('warn')}catch(e){}}))}
 setInterval(()=>{const c=document.getElementById('twClock');if(c)c.textContent=new Date().toLocaleTimeString('en-GB')},1000);
+/* ---------- overhead crane hooks: a hoist block and hook hangs from each of the two crane bridges (girders at x≈21–23 and x≈29–31, y≈8.0–8.5 in the model), drifting along the girders and lifting up and down ---------- */
+const craneHooks=(function(){
+  const grp=new THREE.Group();grp.visible=false;scene.add(grp);
+  const orange=new THREE.MeshStandardMaterial({color:0xf59e0b,roughness:.45,metalness:.2}),black=new THREE.MeshStandardMaterial({color:0x0f1115,roughness:.35,metalness:.65}),steel=new THREE.MeshStandardMaterial({color:0xb4bcc6,roughness:.3,metalness:.85});
+  const labTex=(()=>{const c=document.createElement('canvas');c.width=96;c.height=48;const x=c.getContext('2d');x.fillStyle='#facc15';x.fillRect(0,0,96,48);x.fillStyle='#111';x.font='bold 30px Arial';x.textAlign='center';x.fillText('10 t',48,35);return new THREE.CanvasTexture(c)})();
+  const mk=(xc,ph)=>{
+    const g=new THREE.Group();g.position.x=xc;grp.add(g);
+    const tr=new THREE.Mesh(new THREE.BoxGeometry(2.7,0.34,1.2),orange);tr.position.y=8.67;g.add(tr);
+    const wheels=[-1.1,1.1].map(dx=>{const w=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,1.3,12),black);w.rotation.x=Math.PI/2;w.position.set(dx,8.55,0);g.add(w);return w});
+    const ch=[-.13,.13].map(dx=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,1,6),steel);c.position.x=dx;g.add(c);return c});
+    const b=new THREE.Group();g.add(b);
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(.24,.3,.62,16),orange);body.position.y=-.31;b.add(body);
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(.3,16,10,0,Math.PI*2,Math.PI/2,Math.PI/2),orange);cap.rotation.x=Math.PI;cap.position.y=-.62;b.add(cap);
+    const lab=new THREE.Mesh(new THREE.PlaneGeometry(.26,.13),new THREE.MeshBasicMaterial({map:labTex}));lab.position.set(0,-.3,.305);b.add(lab);
+    const lab2=lab.clone();lab2.position.z=-.305;lab2.rotation.y=Math.PI;b.add(lab2);
+    const sh=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.3,10),black);sh.position.y=-.9;b.add(sh);
+    const hk=new THREE.Mesh(new THREE.TorusGeometry(.3,.085,10,28,Math.PI*1.45),black);hk.rotation.z=Math.PI*.78;hk.position.y=-1.2;b.add(hk);
+    const tip=new THREE.Mesh(new THREE.SphereGeometry(.085,10,8),black);tip.position.set(-.215,-1.02,0);b.add(tip);
+    return {g,b,ch,ph,len:2.6};
+  };
+  const C=[mk(21.95,0),mk(30.15,2.1)];let t=0;
+  window.__craneTick=function(dt){
+    grp.visible=tab==='3d';if(!grp.visible)return;t+=dt;
+    C.forEach(o=>{o.g.position.z=-1.5+5.2*Math.sin(t*.13+o.ph);const len=2.7+1.7*Math.sin(t*.21+o.ph*1.7);o.b.position.y=8.45-len;
+      o.ch.forEach(c=>{c.scale.y=len;c.position.y=8.45-len/2})})};
+  return grp})();
 /* ---------- Twin look: dark control-room appearance (scene, panels, charts) ---------- */
 let TWIN=true;try{TWIN=localStorage.getItem('7ew-twin')!=='0'}catch(e){}
 const twinGrid=(function(){const g=new THREE.GridHelper(520,104,0x22d3ee,0x16406b);g.position.y=0.03;[].concat(g.material).forEach(m=>{m.transparent=true;m.opacity=.38;m.depthWrite=false});g.visible=false;scene.add(g);return g})();
