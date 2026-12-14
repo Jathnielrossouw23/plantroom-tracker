@@ -1254,6 +1254,16 @@ function stripCraneGirders(root){root.updateMatrixWorld(true);const v=new THREE.
     const inv=new THREE.Matrix4().copy(o.matrixWorld).invert();let ch=false;
     for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);if(v.y>9.3&&(v.x<-47.9||v.x>47.9)){v.x=Math.max(-47.9,Math.min(47.9,v.x));v.applyMatrix4(inv);pos.setXYZ(i,v.x,v.y,v.z);ch=true}}
     if(ch){pos.needsUpdate=true;geo.computeBoundingSphere();geo.computeBoundingBox()}})}
+/* the model's own pallet racking (west end) is removed: the racks are redrawn with the live stock on them (stockViz) */
+function stripModelRacks(root){root.updateMatrixWorld(true);const v=new THREE.Vector3();
+  root.traverse(o=>{if(!o.isMesh||o.name!=='steel')return;const geo=o.geometry,pos=geo.attributes.position,idx=geo.index,n=idx?idx.count:pos.count,N=pos.count,par=new Int32Array(N);for(let i=0;i<N;i++)par[i]=i;
+    const f=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a]}return a};
+    for(let i=0;i<n;i+=3){const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,c=idx?idx.getX(i+2):i+2;par[f(a)]=f(b);par[f(b)]=f(c)}
+    const B=new Map();for(let i=0;i<N;i++){v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);const r=f(i);let b=B.get(r);if(!b){b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];B.set(r,b)}
+      if(v.x<b[0])b[0]=v.x;if(v.y<b[1])b[1]=v.y;if(v.z<b[2])b[2]=v.z;if(v.x>b[3])b[3]=v.x;if(v.y>b[4])b[4]=v.y;if(v.z>b[5])b[5]=v.z}
+    const kill=r=>{const b=B.get(r);return b&&b[0]>-42.05&&b[3]<-32.9&&b[2]>-6&&b[5]<9.6&&b[4]<6.1&&b[3]-b[0]<3&&b[5]-b[2]<3.1};
+    const keep=[];for(let i=0;i<n;i+=3){const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,c=idx?idx.getX(i+2):i+2;if(kill(f(a)))continue;keep.push(a,b,c)}
+    if(keep.length<n){geo.setIndex(keep);geo.computeBoundingSphere()}})}
 let modelScene=null,modelTok=0;
 /* dim the warehouse model (steel, walls, roof lines) so the plantrooms, forklifts and people stand out */
 let dimOn=true;try{if(localStorage.getItem('7ew-dim')==='0')dimOn=false}catch(e){}
@@ -1316,7 +1326,7 @@ function loadModel(site){
       });
       const roofOn=$('tRoof').getAttribute('aria-pressed')!=='false',wallsOn=$('tWalls').getAttribute('aria-pressed')!=='false';
       layers.roof.forEach(o=>o.visible=roofOn);layers.walls.forEach(o=>o.visible=wallsOn);
-      modelScene=gltf.scene;try{stripCraneGirders(modelScene)}catch(e){console.error(e)}scene.add(gltf.scene);$('loading').classList.add('hide');dimModel();
+      modelScene=gltf.scene;try{stripCraneGirders(modelScene)}catch(e){console.error(e)}try{stripModelRacks(modelScene)}catch(e){console.error(e)}scene.add(gltf.scene);$('loading').classList.add('hide');dimModel();
     },err=>{$('loading').textContent='Could not read the '+site.tab+' model.';console.error(err)});
   }).catch(e=>{if(tok!==modelTok)return;$('loading').textContent=site.tab+' model: '+e.message+'. Tracking still works.';setTimeout(()=>{if(tok===modelTok)$('loading').classList.add('hide')},3500)});
 }
