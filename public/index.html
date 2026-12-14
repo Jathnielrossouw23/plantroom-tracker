@@ -650,7 +650,7 @@ body.listBig #bottom section h2{font-size:18px}
           <div id="dName"></div>
           <div id="dLoc" class="muted"></div>
           <div class="muted" style="font-size:12px;margin-top:6px">Scan the QR code or tap the NFC tag to tick off workstreams.<span id="dCode" style="display:none"></span></div>
-          <div class="nfcb"><div style="font-size:12px;font-weight:600;margin-top:8px">NFC tag: write this as a URL / Link record</div><div style="display:flex;gap:6px;margin-top:4px"><input id="nfcUrl" readonly onclick="this.select()"><button class="btn sm" id="nfcCopy" type="button">Copy</button></div></div>
+          <div class="nfcb"><div style="font-size:12px;font-weight:600;margin-top:8px">NFC tag: write this as a URL / Link record</div><div style="display:flex;gap:6px;margin-top:4px"><input id="nfcUrl" readonly onclick="this.select()"><button class="btn sm" id="nfcCopy" type="button">Copy</button><button class="btn sm" id="nfcWrite" type="button">Write to tag</button></div><div id="nfcMsg" class="muted" style="font-size:12px;margin-top:4px"></div></div>
         </div>
       </div>
       <div id="dWork"></div>
@@ -1819,6 +1819,9 @@ $('tCal').addEventListener('click',()=>{picker=null;showTab('cal')});
 $('tCap').addEventListener('click',()=>{picker=null;showTab('cap')});
 $('tWarn').addEventListener('click',()=>{picker=null;showTab('warn')});
 $('nfcCopy').addEventListener('click',()=>{const i=$('nfcUrl');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{$('nfcCopy').textContent='Copied'},()=>{try{document.execCommand('copy');$('nfcCopy').textContent='Copied'}catch(e){}});setTimeout(()=>{$('nfcCopy').textContent='Copy'},1500)});
+$('nfcWrite').addEventListener('click',async()=>{const m=$('nfcMsg'),u=$('nfcUrl').value;if(!u){m.textContent='Link not ready yet.';return}
+  if(!('NDEFReader' in window)){m.textContent='Writing needs Chrome on an Android phone. Open this plantroom there, or copy the link into an NFC app.';return}
+  try{m.textContent='Hold the blank tag against the back of the phone\u2026';await new NDEFReader().write({records:[{recordType:'url',data:u}]});m.textContent='Tag written. Tap it to test.'}catch(e){m.textContent='Could not write: '+(e&&e.message||e)}});
 $('tNfc').addEventListener('click',()=>location.href='/nfc.html'+(window.APP_KEY?'?k='+encodeURIComponent(window.APP_KEY):''));
 $('tMat').addEventListener('click',()=>{picker=null;showTab('mat')});
 
