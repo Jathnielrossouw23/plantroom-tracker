@@ -1277,7 +1277,7 @@ function dimModel(){
     if(o.isLineSegments&&o.material){const b=o.userData.b||(o.userData.b={op:o.material.opacity});o.material.opacity=dimOn?b.op*0.3:b.op;return}
     if(!o.isMesh||!o.material||!o.material.color)return;const m=o.material,n=(o.name||'').toLowerCase(),b=o.userData.b||(o.userData.b={op:m.opacity,col:m.color.clone()});
     m.color.copy(b.col);m.opacity=b.op;
-    if(dimOn){m.color.lerp(new THREE.Color(0xe6eaf0),0.6);if(n==='walls_ext'||n==='walls_int'||n==='glazing')m.opacity=Math.min(b.op,0.14)}
+    if(dimOn){m.color.lerp(new THREE.Color(0xffffff),0.6);if(n==='walls_ext'||n==='walls_int'||n==='glazing')m.opacity=Math.min(b.op,0.14)}
     m.needsUpdate=true})}catch(e){console.error(e)}
 }
 function loadModel(site){
@@ -2056,16 +2056,16 @@ function drawSheet(cv,monthStr,mode){
   // legend
   c.font='24px '+FN;c.fillStyle='#fef08a';c.fillRect(480,32,48,48);c.fillStyle='#fbbf24';c.fillRect(480,92,48,48);c.fillStyle='#1f2937';
   c.fillText('External module storage / yard area = '+Math.round(ya)+' m²',542,64);c.fillText('Internal module floor area = '+Math.round(A)+' m² usable',542,124);
-  c.font='13px '+FN;c.fillStyle='#334155';c.textAlign='right';c.fillText('Plantroom label: ID, size (mm), planned start – end  ·  Dimension lines: red = gap between plantrooms, blue = gap to wall (mm)  ·  Layout for '+fmtS(t),PR-10,150);c.textAlign='left';
+  c.font='13px '+FN;c.fillStyle='#334155';c.textAlign='right';c.fillText('Plantroom label: ID, size (mm), planned start – end  ·  Dimensions in the margins: black = plantroom size, red = gap between plantrooms, blue = gap to wall (mm)  ·  Layout for '+fmtS(t),PR-10,150);c.textAlign='left';
   // plan area
-  const px=40,py=165,pw=PR-100,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min((PR-40-70-55)/fw,560/fh),ox=px+70,oy=py+110;
+  const px=40,py=165,pw=PR-100,fw=F.x1-F.x0,fh=F.z1-F.z0,sc=Math.min((PR-40-90-20)/fw,520/fh),ox=px+90,oy=py+84+96;
   const X=x=>ox+(x-F.x0)*sc,Z=z=>oy+(z-F.z0)*sc;
   c.fillStyle='#fef9c3';c.fillRect(X(F.x0),py,fw*sc,84);c.strokeStyle='#ca8a04';c.lineWidth=2;c.strokeRect(X(F.x0),py,fw*sc,84);c.lineWidth=1;
   c.fillStyle='#713f12';c.font='bold 22px '+FN;c.textAlign='center';c.fillText('External module storage / yard area  ·  '+Math.round(ya)+' m²',X((F.x0+F.x1)/2),py+36);c.font='16px '+FN;c.fillText('shown smaller than real size',X((F.x0+F.x1)/2),py+62);
   c.fillStyle='#fbbf24';c.fillRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.strokeStyle='#92400e';c.lineWidth=3;c.strokeRect(X(F.x0),Z(F.z0),fw*sc,fh*sc);c.lineWidth=1;
   OBST.forEach(o=>{c.fillStyle='rgba(120,113,108,0.55)';c.fillRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc);c.strokeStyle='#44403c';c.strokeRect(X(o[0]),Z(o[2]),(o[1]-o[0])*sc,(o[3]-o[2])*sc)});
   DOORS.forEach(d=>{const w=dWall(d);c.fillStyle='#14b8a6';if(w==='s')c.fillRect(X(d[0]),Z(F.z0)-5,(d[1]-d[0])*sc,10);else{const x=w==='e'?F.x1:F.x0;c.fillRect(X(x)-5,Z(d[0]),10,(d[1]-d[0])*sc)}});
-  c.fillStyle='#1f2937';c.font='bold 20px '+FN;c.textAlign='center';c.fillText('Internal module floor  ·  '+Math.round(rem)+' m² free of '+Math.round(A)+' m²',X((F.x0+F.x1)/2),Z(F.z1)+68);
+  c.fillStyle='#1f2937';c.font='bold 20px '+FN;c.textAlign='center';c.fillText('Internal module floor  ·  '+Math.round(rem)+' m² free of '+Math.round(A)+' m²',X((F.x0+F.x1)/2),Z(F.z1)+30);
   // plantrooms
   const B=[];at.forEach(u=>{const s=L.slots.get(u.id);if(!s||s.nofit)return;const rot=s.rot?1:0,r=fp(s.x,s.z,rot,u.len,u.wid),p=planOf(u);B.push({u,r,p,a:r[1]-r[0],b:r[3]-r[2]})});
   B.forEach(o=>{const r=o.r,x=X(r[0]),y=Z(r[2]),w=(r[1]-r[0])*sc,h=(r[3]-r[2])*sc;
@@ -2075,46 +2075,37 @@ function drawSheet(cv,monthStr,mode){
     if(h>=34&&w>=60)ln.push([fmtS(o.p.p0).slice(0,6)+' – '+fmtS(o.p.p1-DAY).slice(0,6),'9px '+FN]);
     if(h>=56&&w>=90)ln.push([capJob(o.u).slice(0,16),'9px '+FN]);
     const lh=11,y0=cy-(ln.length-1)*lh/2+3;c.fillStyle='#fff';c.textAlign='center';ln.forEach((l,i)=>{c.font=l[1];c.fillText(l[0],cx,y0+i*lh)})});
-  // dimension helpers: slash ticks, labels kept clear of each other and of plantroom text
+  // dimension helpers: every dimension sits in the margin above (x) and to the left (z) of the floor, as chains with extension lines
   const placed=[],hit=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
-  B.forEach(o=>{const x=X(o.r[0]),y=Z(o.r[2]),w=(o.r[1]-o.r[0])*sc,h=(o.r[3]-o.r[2])*sc,n=1+(h>=24)+(h>=34&&w>=60)+(h>=56&&w>=90),hw=Math.min(w/2,46),hh=n*5.5+3;placed.push([x+w/2-hw,y+h/2-hh,x+w/2+hw,y+h/2+hh])});
   const tw_=t=>{c.font='10px '+FN;return c.measureText(t).width+8};
   const lbl=(txt,x,y,cands,rot)=>{const tw=tw_(txt),th=13,bw_=rot?th:tw,bh_=rot?tw:th;let pos=null;const cs=cands||[[0,0]];
     for(const d of cs){const r=[x+d[0]-bw_/2,y+d[1]-bh_/2,x+d[0]+bw_/2,y+d[1]+bh_/2];if(!placed.some(p=>hit(p,r))){pos=[x+d[0],y+d[1],r];break}}
-    if(!pos){const d=cs[0];pos=[x+d[0],y+d[1],[x+d[0]-bw_/2,y+d[1]-bh_/2,x+d[0]+bw_/2,y+d[1]+bh_/2]]}
+    if(!pos){const d=cs[cs.length-1];pos=[x+d[0],y+d[1],[x+d[0]-bw_/2,y+d[1]-bh_/2,x+d[0]+bw_/2,y+d[1]+bh_/2]]}
     placed.push(pos[2]);c.save();c.translate(pos[0],pos[1]);if(rot)c.rotate(-Math.PI/2);c.fillStyle='rgba(255,255,255,.96)';c.fillRect(-tw/2,-th/2,tw,th);c.fillStyle='#0f172a';c.font='10px '+FN;c.textAlign='center';c.fillText(txt,0,3.5);c.restore()};
   const tk=(x,y)=>{c.moveTo(x-3,y+3);c.lineTo(x+3,y-3)};
   const dH=(xa,xb,y,col)=>{c.strokeStyle=col;c.lineWidth=1;c.beginPath();c.moveTo(xa,y);c.lineTo(xb,y);c.moveTo(xa,y-4);c.lineTo(xa,y+4);c.moveTo(xb,y-4);c.lineTo(xb,y+4);tk(xa,y);tk(xb,y);c.stroke()};
   const dV=(ya_,yb,x,col)=>{c.strokeStyle=col;c.lineWidth=1;c.beginPath();c.moveTo(x,ya_);c.lineTo(x,yb);c.moveTo(x-4,ya_);c.lineTo(x+4,ya_);c.moveTo(x-4,yb);c.lineTo(x+4,yb);tk(x,ya_);tk(x,yb);c.stroke()};
-  const RED='#b91c1c',BLU='#1d4ed8',NUD=[[0,0],[0,-14],[0,14],[0,-28],[0,28],[0,-42],[0,42]],NUX=[[0,0],[-30,0],[30,0],[-60,0],[60,0],[-90,0],[90,0]];
-  // gap between two plantrooms
-  const gapH=(xa,xb,y,txt)=>{dH(xa,xb,y,RED);const tw=tw_(txt);lbl(txt,(xa+xb)/2,y,(xb-xa)>tw+4?[[0,0],[0,-13],[0,13],[0,-26],[0,26]]:[[0,-12],[0,12],[0,-25],[0,25]])};
-  const gapV=(ya_,yb,x,txt)=>{dV(ya_,yb,x,RED);const tw=tw_(txt);lbl(txt,x,(ya_+yb)/2,(yb-ya_)>16?[[0,0],[0,-14],[0,14]]:[[tw/2+7,0],[-tw/2-7,0],[tw/2+7,-14],[tw/2+7,14]])};
-  // gap to the building wall: label sits in the margin when it will not fit in the gap
-  const wallH=(xa,xb,y,txt,side)=>{dH(xa,xb,y,BLU);const tw=tw_(txt);if((xb-xa)>tw+6)lbl(txt,(xa+xb)/2,y,NUD);else lbl(txt,side<0?xa-tw/2-8:xb+tw/2+8,y,NUD)};
-  const wallV=(ya_,yb,x,txt,side)=>{dV(ya_,yb,x,BLU);if((yb-ya_)>20)lbl(txt,x,(ya_+yb)/2,NUX.map(d=>[d[0],d[1]]),true);else lbl(txt,x,side<0?ya_-tw_(txt)/2-8:yb+tw_(txt)/2+8,NUX,true)};
-  const ov=(a0,a1,b0,b1)=>Math.min(a1,b1)-Math.max(a0,b0),MM=v=>String(Math.round(v*1000));
-  B.forEach(o=>{const r=o.r;
-    const near=(dir)=>{let best=null;B.forEach(q=>{if(q===o)return;const s=q.r;let g,m;
-      if(dir==='r'){if(s[0]<r[1]-.001)return;const v=ov(r[2],r[3],s[2],s[3]);if(v<.3)return;g=s[0]-r[1];m=[Math.max(r[2],s[2])+v/2]}
-      if(dir==='l'){if(s[1]>r[0]+.001)return;const v=ov(r[2],r[3],s[2],s[3]);if(v<.3)return;g=r[0]-s[1];m=[Math.max(r[2],s[2])+v/2]}
-      if(dir==='d'){if(s[2]<r[3]-.001)return;const v=ov(r[0],r[1],s[0],s[1]);if(v<.3)return;g=s[2]-r[3];m=[Math.max(r[0],s[0])+v/2]}
-      if(dir==='u'){if(s[3]>r[2]+.001)return;const v=ov(r[0],r[1],s[0],s[1]);if(v<.3)return;g=r[2]-s[3];m=[Math.max(r[0],s[0])+v/2]}
-      if(!best||g<best.g)best={g,m:m[0],q}});return best};
-    const nr=near('r'),nl=near('l'),nd=near('d'),nu=near('u'),zc=(r[2]+r[3])/2,xc=(r[0]+r[1])/2;
-    if(nr){if(nr.g>.04)gapH(X(r[1]),X(r[1]+nr.g),Z(nr.m),MM(nr.g))}else{const g=F.x1-r[1];if(g>.04)wallH(X(r[1]),X(F.x1),Z(zc),MM(g),1)}
-    if(!nl){const g=r[0]-F.x0;if(g>.04)wallH(X(F.x0),X(r[0]),Z(zc),MM(g),-1)}
-    if(nd){if(nd.g>.04)gapV(Z(r[3]),Z(r[3]+nd.g),X(nd.m),MM(nd.g))}else{const g=F.z1-r[3];if(g>.04)wallV(Z(r[3]),Z(F.z1),X(xc),MM(g),1)}
-    if(!nu){const g=r[2]-F.z0;if(g>.04)wallV(Z(F.z0),Z(r[2]),X(xc),MM(g),-1)}});
-  // overall floor dimensions, outside the floor with extension lines
-  {const yb=Z(F.z1)+34,xl=X(F.x0)-54;c.strokeStyle='#0f172a';c.lineWidth=.75;c.beginPath();
-    c.moveTo(X(F.x0),Z(F.z1)+4);c.lineTo(X(F.x0),yb+6);c.moveTo(X(F.x1),Z(F.z1)+4);c.lineTo(X(F.x1),yb+6);
-    c.moveTo(X(F.x0)-4,Z(F.z0));c.lineTo(xl-6,Z(F.z0));c.moveTo(X(F.x0)-4,Z(F.z1));c.lineTo(xl-6,Z(F.z1));c.stroke();
-    dH(X(F.x0),X(F.x1),yb,'#0f172a');lbl(MM(fw),(X(F.x0)+X(F.x1))/2,yb,[[0,0]]);
-    dV(Z(F.z0),Z(F.z1),xl,'#0f172a');lbl(MM(fh),xl,(Z(F.z0)+Z(F.z1))/2,[[0,0]],true)}
+  const RED='#b91c1c',BLU='#1d4ed8',INK='#0f172a',MM=v=>String(Math.round(v*1000));
+  const xl=ox-26,yc=oy-24;   // chain lines: left of the floor, above the floor
+  // extension lines (thin, dashed) from each plantroom edge out to its chain
+  c.save();c.strokeStyle='rgba(30,41,59,.45)';c.lineWidth=.75;c.setLineDash([3,3]);c.beginPath();
+  const seenX=new Set(),seenZ=new Set();
+  B.forEach(o=>{const r=o.r;[r[0],r[1]].forEach(v=>{const k=Math.round(v*1000)+'_'+Math.round(r[2]*1000);if(seenX.has(k))return;seenX.add(k);c.moveTo(X(v),yc+4);c.lineTo(X(v),Z(r[2]))});
+    [r[2],r[3]].forEach(v=>{const k=Math.round(v*1000)+'_'+Math.round(r[0]*1000);if(seenZ.has(k))return;seenZ.add(k);c.moveTo(xl+4,Z(v));c.lineTo(X(r[0]),Z(v))})});
+  [F.x0,F.x1].forEach(v=>{c.moveTo(X(v),yc+4);c.lineTo(X(v),Z(F.z0))});[F.z0,F.z1].forEach(v=>{c.moveTo(xl+4,Z(v));c.lineTo(X(F.x0),Z(v))});
+  c.stroke();c.restore();
+  // chain along an axis: every plantroom edge is a break point; segments are plantroom sizes (dark), gaps between plantrooms (red) or gaps to the wall (blue)
+  const chain=(iv,lo,hi,horiz)=>{const u=[...new Set([lo,hi,...iv.flat()].map(v=>Math.round(v*1000)))].sort((a,b)=>a-b).map(v=>v/1000);
+    for(let i=0;i<u.length-1;i++){const a=u[i],b=u[i+1],g=b-a;if(g<.04)continue;const mid=(a+b)/2,inBox=iv.some(e=>e[0]-.0005<=mid&&mid<=e[1]+.0005),col=inBox?INK:(a<=lo+.001||b>=hi-.001)?BLU:RED;
+      if(horiz){const wpx=(b-a)*sc,tw=tw_(MM(g));dH(X(a),X(b),yc,col);lbl(MM(g),X(mid),yc,wpx>tw+4?[[0,0],[0,-14],[0,-28]]:[[0,-14],[0,-28],[0,-42]])}
+      else{const hpx=(b-a)*sc,tw=tw_(MM(g));dV(Z(a),Z(b),xl,col);lbl(MM(g),xl,Z(mid),hpx>tw+4?[[0,0],[-14,0],[-28,0]]:[[-14,0],[-28,0],[-42,0]],true)}}};
+  chain(B.map(o=>[o.r[0],o.r[1]]),F.x0,F.x1,true);chain(B.map(o=>[o.r[2],o.r[3]]),F.z0,F.z1,false);
+  // overall floor dimensions, outermost
+  {const yo=oy-70,xo=ox-72;c.strokeStyle=INK;c.lineWidth=.75;c.beginPath();c.moveTo(X(F.x0),yc-4);c.lineTo(X(F.x0),yo-5);c.moveTo(X(F.x1),yc-4);c.lineTo(X(F.x1),yo-5);c.moveTo(xl-4,Z(F.z0));c.lineTo(xo-5,Z(F.z0));c.moveTo(xl-4,Z(F.z1));c.lineTo(xo-5,Z(F.z1));c.stroke();
+    dH(X(F.x0),X(F.x1),yo,INK);lbl(MM(fw),(X(F.x0)+X(F.x1))/2,yo,[[0,0]]);dV(Z(F.z0),Z(F.z1),xo,INK);lbl(MM(fh),xo,(Z(F.z0)+Z(F.z1))/2,[[0,0]],true)}
   c.textAlign='left';
   // tables
-  const ty=oy+fh*sc+105,rowH=24;
+  const ty=oy+fh*sc+75,rowH=24;
   const table=(x,y,title,cols,rows,ws)=>{const w=ws.reduce((a,b)=>a+b,0);c.fillStyle='#0f172a';c.font='bold 18px '+FN;c.textAlign='left';c.fillText(title,x,y);let yy=y+10;c.font='bold 13px '+FN;
     let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+6,yy+16);cx+=ws[i]});yy+=rowH;c.font='13px '+FN;
     rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+6,yy+4,22,16)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+6,yy+16)}cx+=ws[i]});yy+=rowH})};
@@ -2132,7 +2123,7 @@ function drawSheet(cv,monthStr,mode){
   c.fillStyle='#0f172a';c.font='bold 9px '+FN;c.fillText('Disclaimer:',bx+8,by+16);
   let tyy=wrap('This drawing is the property of Alternative Heat © and is to be used only in this project unless contractually stated otherwise. Positions, sizes and dates are indicative, taken from the programme and the proposed layout, and must not be scaled. All dimensions are to be checked on site before any work is carried out.',bx+8,by+28,bw-16,10.5,'8px '+FN);
   hl(tyy+4);c.fillStyle='#0f172a';c.font='bold 9px '+FN;c.fillText('Notes:',bx+8,tyy+18);
-  tyy=wrap('1. All dimensions are in millimetres unless noted.\n2. Plantroom dates are planned start and end dates from the programme.\n3. Dimensioned gaps in red are between plantrooms; blue are to the building wall.\n4. Plantrooms already sent are not shown.\n5. Areas are footprint plus '+ALLOW+' m working allowance.',bx+8,tyy+30,bw-16,10.5,'8px '+FN);
+  tyy=wrap('1. All dimensions are in millimetres unless noted.\n2. Plantroom dates are planned start and end dates from the programme.\n3. Dimensions are shown in the margins: black = plantroom size, red = gap between plantrooms, blue = gap to the building wall.\n4. Plantrooms already sent are not shown.\n5. Areas are footprint plus '+ALLOW+' m working allowance.',bx+8,tyy+30,bw-16,10.5,'8px '+FN);
   hl(tyy+4);
   // bottom block (from the bottom up)
   const row=(y,h,label,val,font,col)=>{hl(y);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText(label,bx+6,y+9);wrap(val,bx+6,y+h-9-0,bw-12,12,font||'11px '+FN,col)};
@@ -3533,9 +3524,9 @@ const twinBgTex=twinBg();
 function twSync(){document.body.classList.toggle('twin',!!TWIN)}
 function applyTwin(on){TWIN=on;twSync();$('tTwin').setAttribute('aria-pressed',on);
   scene.background=on?twinBgTex:bg0;twinGrid.visible=false;
-  if(lightH){lightH.color.set(on?0x8fb8ff:0xffffff);lightH.groundColor.set(on?0x0a1426:0xaab3be);lightH.intensity=on?0.75:0.85}
-  sun.color.set(on?0x9ec5ff:0xffffff);sun.intensity=on?0.55:0.6;
-  ground.material.color.set(on?0x2b3d5c:0xffffff);ground.material.needsUpdate=true;
+  if(lightH){lightH.color.set(0xffffff);lightH.groundColor.set(on?0xffffff:0xaab3be);lightH.intensity=on?0.9:0.85}
+  sun.color.set(0xffffff);sun.intensity=on?0.5:0.6;
+  ground.material.map=on?null:groundMap;ground.material.color.set(0xffffff);ground.material.needsUpdate=true;
   if(!on)$('sec').style.top='';
   try{localStorage.setItem('7ew-twin',on?'1':'0')}catch(e){}
   try{dockSoon()}catch(e){}}
