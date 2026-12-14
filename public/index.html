@@ -528,6 +528,7 @@ body.listBig #bottom section h2{font-size:18px}
 #twM{padding-right:14px!important;box-sizing:border-box;overflow-x:hidden!important}
 #twM,#twP{background:#081226!important;border:1px solid rgba(40,110,170,.7);box-shadow:0 10px 40px rgba(0,0,0,.6)}
 #tNfc,#listBig2{display:none!important}
+.mapctl button{min-width:36px;width:auto;padding:0 8px}
 
 </style>
 </head>
@@ -607,7 +608,7 @@ body.listBig #bottom section h2{font-size:18px}
       <div id="matBody"><div id="matLow" class="capcard"></div><div id="matList" class="capcard"></div><div id="matUse" class="capcard"></div></div></div>
     <div class="map" id="map">
       <svg id="svg"></svg>
-      <div class="mapctl"><button id="mZin" title="Zoom in">+</button><button id="mZout" title="Zoom out">−</button><button id="mFit" title="Fit" style="font-size:12px">Fit</button></div>
+      <div class="mapctl"><button id="mZin" title="Zoom in">+</button><button id="mZout" title="Zoom out">−</button><button id="mFit" title="Fit" style="font-size:12px">Fit</button><button id="mRoute" title="Zoom to the selected plantroom route" style="font-size:11px">Route</button><button id="mAdj" title="Change the route: tap the map to add a waypoint, tap a waypoint to remove it" style="font-size:11px">Edit</button><button id="mRst" title="Clear waypoints, back to the suggested route" style="font-size:11px">Reset</button></div>
       <div class="legend" id="legendMap">
         <span><i class="dot" style="background:#2563eb"></i>Sent to</span>
         <span><i class="dot" style="background:var(--dl)"></i>Completed at</span>
@@ -2307,14 +2308,17 @@ function destOf(u){
 }
 const TRAILER_H=1.0;     // deck height of the low-loader the plantroom sits on (m)
 function loadOf(u){const hg=+u.hgt||0,w=Math.min(+u.wid||0,+u.len||0)||(+u.wid||+u.len||0),l=Math.max(+u.wid||0,+u.len||0);return {h:hg?Math.round((hg+TRAILER_H)*10)/10:0,w:w?Math.round(w*10)/10:0,l:l?Math.round(l*10)/10:0}}
-function routeKey(u){const d=destOf(u);if(!(warehouse&&d))return '';const l=loadOf(u);return [warehouse.lat,warehouse.lon,d.lat,d.lon].map(x=>(+x).toFixed(4)).join(',')+'|'+l.h+'|'+l.w+'|'+l.l+'|f2'}
+let viaMap={};try{viaMap=JSON.parse(localStorage.getItem('rv7')||'{}')||{}}catch(e){}
+const viaOf=id=>viaMap[id]||[];
+function saveVia(){try{localStorage.setItem('rv7',JSON.stringify(viaMap))}catch(e){}}
+function routeKey(u){const d=destOf(u);if(!(warehouse&&d))return '';const l=loadOf(u);return [warehouse.lat,warehouse.lon,d.lat,d.lon].map(x=>(+x).toFixed(4)).join(',')+'|'+l.h+'|'+l.w+'|'+l.l+'|f3|'+viaOf(u.id).map(v=>v[0].toFixed(4)+','+v[1].toFixed(4)).join(';')}
 function ensureRoute(u){
   const key=routeKey(u);if(!key)return null;
   const cur=routes.get(u.id);if(cur&&cur.key===key)return cur;
   const rec={key,state:'loading'};routes.set(u.id,rec);
   const dd=destOf(u);
   const ld=loadOf(u);rec.load=ld;
-  queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon+(ld.h?'&h='+ld.h:'')+(ld.w?'&w='+ld.w:'')+(ld.l?'&l='+ld.l:'')),150).then(r=>{
+  queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon+(ld.h?'&h='+ld.h:'')+(ld.w?'&w='+ld.w:'')+(ld.l?'&l='+ld.l:'')+(viaOf(u.id).length?'&via='+viaOf(u.id).map(v=>v[0].toFixed(5)+','+v[1].toFixed(5)).join(';'):'')),150).then(r=>{
     if(r&&r.coords){rec.state='ok';rec.km=r.distance/1000;rec.min=r.duration/60*HGV_FACTOR+(r.seaMin||0);rec.sea=r.sea||null;rec.ferry=r.ferry||null;rec.coords=r.coords;rec.fails=r.fails||[];rec.spots=r.spots||[];rec.checked=!!r.checked;rec.noClear=!!r.noClear;rec.partial=!!r.partial;
       if(r.alt){rec.alt={km:r.alt.distance/1000,min:r.alt.duration/60*HGV_FACTOR,coords:r.alt.coords}}}else rec.state='none';
     if(tab==='map')drawMap();else renderList();
@@ -2444,6 +2448,15 @@ function routePath(svg,rt,sw,op,col){
   const seg=(a,b,dash)=>{let d='';for(let i=a;i<=b&&i<rt.coords.length;i++){const [x,y]=P(rt.coords[i][0],rt.coords[i][1]);d+=(i===a?'M':'L')+x.toFixed(1)+' '+y.toFixed(1)}
     const at={d,fill:'none',stroke:dash?'#0284c7':col,'stroke-width':sw,'stroke-linecap':'round','stroke-linejoin':'round',opacity:op};if(dash)at['stroke-dasharray']=(sw*2.2)+' '+(sw*1.6);svg.appendChild(svgEl('path',at))};
   if(rt.sea&&rt.sea[1]>rt.sea[0]){seg(0,rt.sea[0],false);seg(rt.sea[0],rt.sea[1],true);seg(rt.sea[1],rt.coords.length-1,false)}else seg(0,rt.coords.length-1,false)}
+let routeEdit=false;const tileCache=new Map();
+function drawTiles(svg,w,h){
+  const z=Math.floor(Math.log2(mv.size/256)+0.15);if(z<6)return;const zz=Math.min(z,17),n=1<<zz,ts=mv.size/n;
+  const x0=Math.max(0,Math.floor((-mv.ox)/ts)),x1=Math.min(n-1,Math.floor((w-mv.ox)/ts)),y0=Math.max(0,Math.floor((-mv.oy)/ts)),y1=Math.min(n-1,Math.floor((h-mv.oy)/ts));
+  if((x1-x0+1)*(y1-y0+1)>60)return;
+  const g=svgEl('g',{opacity:document.body.classList.contains('twin')?0.55:1});
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const im=svgEl('image',{x:(mv.ox+x*ts-0.4).toFixed(1),y:(mv.oy+y*ts-0.4).toFixed(1),width:(ts+0.8).toFixed(1),height:(ts+0.8).toFixed(1),href:'https://tile.openstreetmap.org/'+zz+'/'+x+'/'+y+'.png',preserveAspectRatio:'none'});g.appendChild(im)}
+  svg.appendChild(g);
+  const c=svgEl('text',{x:w-6,y:h-6,'text-anchor':'end','font-size':10,fill:'#475467',stroke:'#fff','stroke-width':3,'paint-order':'stroke'});c.textContent='\u00A9 OpenStreetMap contributors';svg.appendChild(c)}
 function drawMapNow(){
   const svg=$('svg');const {w,h}=mapSize();svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.textContent='';
   svg.appendChild(svgEl('rect',{x:0,y:0,width:w,height:h,fill:document.body.classList.contains('twin')?'#0a1830':'#cfe3f2'}));
@@ -2453,6 +2466,7 @@ function drawMapNow(){
     svg.appendChild(svgEl('path',{d,fill:document.body.classList.contains('twin')?(home?'#173152':'#10213b'):(home?'#f4f1e8':'#e5e8ec'),stroke:document.body.classList.contains('twin')?'#2c5a8c':'#9aa7b4','stroke-width':home?0.8:0.5,'stroke-linejoin':'round'}));
   });
   if(!landProj.length){const t=svgEl('text',{x:20,y:30,fill:'#667085','font-size':13});t.textContent='Loading map…';svg.appendChild(t)}
+  drawTiles(svg,w,h);
   // planned routes: every plantroom still to be delivered, site taken from its name, drawn faint
   if(warehouse)[...units.values()].filter(u=>['not_started','started','built'].includes(u.status)).forEach(u=>{
     const dd=destOf(u);if(!dd)return;const rt=ensureRoute(u);
@@ -2466,6 +2480,18 @@ function drawMapNow(){
     else{const [x1,y1]=P(warehouse.lon,warehouse.lat),[x2,y2]=P(u.dest.lon,u.dest.lat);
       svg.appendChild(svgEl('line',{x1,y1,x2,y2,stroke:'#2563eb','stroke-width':2.5,'stroke-dasharray':'6 5',opacity:0.7}))}
   });
+  {const su=selected&&units.get(selected);const srt=su&&warehouse&&destOf(su)?ensureRoute(su):null;
+   if(srt&&srt.state==='ok'){
+    const bad=srt.fails&&srt.fails.length,col=bad?'#dc2626':'#2563eb';
+    const cas=svgEl('g',{});svg.appendChild(cas);routePath(cas,srt,9,0.95,'#fff');routePath(svg,srt,5.5,1,col);drawRestr(svg,su,srt);
+    viaOf(su.id).forEach((v,i)=>{const [x,y]=P(v[1],v[0]);const g=svgEl('g',{style:'cursor:pointer'});
+      g.appendChild(svgEl('circle',{cx:x,cy:y,r:11,fill:'#7c3aed',stroke:'#fff','stroke-width':2.5}));
+      const t=svgEl('text',{x:x,y:y+4,'text-anchor':'middle',fill:'#fff','font-size':11,'font-weight':800});t.textContent=i+1;g.appendChild(t);
+      const ti=svgEl('title',{});ti.textContent='Waypoint '+(i+1)+' - tap to remove';g.appendChild(ti);
+      g.addEventListener('pointerdown',e=>e.stopPropagation());
+      g.addEventListener('click',e=>{e.stopPropagation();const a=viaOf(su.id).slice();a.splice(i,1);viaMap[su.id]=a;saveVia();routes.delete(su.id);drawMap()});
+      svg.appendChild(g)})}
+   if(routeEdit){const t=svgEl('text',{x:w/2,y:22,'text-anchor':'middle',fill:'#7c3aed','font-size':13,'font-weight':700,stroke:'#fff','stroke-width':3,'paint-order':'stroke'});t.textContent=su?'Editing route for '+su.id+': tap the map where it should pass':'Select a plantroom first, then tap Edit';svg.appendChild(t)}}
   {const miss=[...units.values()].filter(u=>['not_started','started','built'].includes(u.status)&&!(u.dest&&isFinite(u.dest.lat))&&guesses.get(u.id)===false).map(u=>u.id);
    if(miss.length){const t=svgEl('text',{x:w/2,y:h-8,'text-anchor':'middle',fill:'#475467','font-size':12});t.textContent='No site found from the name: '+miss.slice(0,8).join(', ')+(miss.length>8?' +'+(miss.length-8):'');svg.appendChild(t)}}
   const pins=sitePins();
@@ -2508,6 +2534,13 @@ function showPop(p){
   m.addEventListener('pointerup',e=>{
     const was=drag;drag=null;
     if(!was||moved>4)return;
+    if(routeEdit&&!picker){
+      const su=selected&&units.get(selected),rt=su&&routes.get(su.id);
+      if(su&&rt&&rt.state==='ok'){const r=m.getBoundingClientRect();const x=(e.clientX-r.left-mv.ox)/mv.size,y=(e.clientY-r.top-mv.oy)/mv.size;const pt=[invLat(y),invLon(x)];
+        const idx=q=>{let b=1e9,bi=0;rt.coords.forEach((c,i)=>{const d=(c[0]-q[1])**2+(c[1]-q[0])**2;if(d<b){b=d;bi=i}});return bi};
+        const a=viaOf(su.id).concat([pt]).sort((p1,p2)=>idx(p1)-idx(p2));viaMap[su.id]=a;saveVia();routes.delete(su.id);drawMap();toast('Waypoint added - recalculating the route',true)}
+      else toast('Select a plantroom with a route first',false);
+      return}
     if(picker){
       const r=m.getBoundingClientRect();const x=(e.clientX-r.left-mv.ox)/mv.size,y=(e.clientY-r.top-mv.oy)/mv.size;
       const lon=invLon(x),lat=invLat(y);
@@ -2516,10 +2549,16 @@ function showPop(p){
     }else{$('pop').classList.add('hide')}
   });
   m.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY)},{passive:false});
-  function zoomAt(f,cx,cy){const r=m.getBoundingClientRect();const x=cx-r.left,y=cy-r.top;const ns=Math.max(300,Math.min(60000,mv.size*f));f=ns/mv.size;mv.ox=x-(x-mv.ox)*f;mv.oy=y-(y-mv.oy)*f;mv.size=ns;drawMap()}
+  function zoomAt(f,cx,cy){const r=m.getBoundingClientRect();const x=cx-r.left,y=cy-r.top;const ns=Math.max(300,Math.min(900000,mv.size*f));f=ns/mv.size;mv.ox=x-(x-mv.ox)*f;mv.oy=y-(y-mv.oy)*f;mv.size=ns;drawMap()}
   $('mZin').addEventListener('click',()=>{const r=m.getBoundingClientRect();zoomAt(1.5,r.left+r.width/2,r.top+r.height/2)});
   $('mZout').addEventListener('click',()=>{const r=m.getBoundingClientRect();zoomAt(1/1.5,r.left+r.width/2,r.top+r.height/2)});
   $('mFit').addEventListener('click',()=>{fitMap();drawMap()});
+  $('mRoute').addEventListener('click',()=>{const su=selected&&units.get(selected),rt=su&&routes.get(su.id);
+    if(!(rt&&rt.state==='ok'&&rt.coords&&rt.coords.length)){toast('Select a plantroom with a route first',false);return}
+    let a=1e9,b=-1e9,c=1e9,d=-1e9;rt.coords.forEach(q=>{const X=mx(q[0]),Y=my(q[1]);a=Math.min(a,X);b=Math.max(b,X);c=Math.min(c,Y);d=Math.max(d,Y)});
+    const {w,h}=mapSize();const s=Math.min(w/Math.max(b-a,1e-6),h/Math.max(d-c,1e-6))*0.85;mv.size=Math.min(900000,s);mv.ox=w/2-mv.size*(a+b)/2;mv.oy=h/2-mv.size*(c+d)/2;drawMap()});
+  $('mAdj').addEventListener('click',()=>{routeEdit=!routeEdit;$('mAdj').style.background=routeEdit?'#7c3aed':'';$('mAdj').style.color=routeEdit?'#fff':'';if(routeEdit&&!(selected&&units.get(selected)))toast('Select a plantroom, then tap the map where the route should pass',false);drawMap()});
+  $('mRst').addEventListener('click',()=>{if(!selected)return;delete viaMap[selected];saveVia();routes.delete(selected);drawMap();toast('Route reset to the suggested one',true)});
   window.addEventListener('resize',()=>{if(tab==='map')drawMap()});
 })();
 
