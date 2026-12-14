@@ -372,13 +372,16 @@ function densify(coords,step){const o=[];for(let k=0;k<coords.length;k++){const 
 function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=hav(p,poly[k]);if(d<best)best=d}return best}
 function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
 async function limitsAlong(coords,load){
-  const pts=sampleRoute(coords,250);if(pts.length<2)return {ok:true,fails:[],spots:[]};
-  const poly=pts.slice(0,700),around=poly.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
-  const sel=k=>'way(around:14,'+around+')["'+k+'"];node(around:14,'+around+')["'+k+'"];';
-  const ex='way(around:14,'+around+')["route"="ferry"];way(around:14,'+around+')["bridge"]["bridge"!="no"]["name"];way(around:14,'+around+')["tunnel"]["tunnel"!="no"]["name"];node(around:14,'+around+')["railway"="level_crossing"];';
-  const q='[out:json][timeout:40];('+sel('maxheight')+sel('maxwidth')+sel('maxweight')+ex+');out tags geom;';
-  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
-  if(!r.ok)throw new Error('overpass '+r.status);const j=await r.json();const fails=[],spots=[];const dense=densify(coords,12);
+  const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
+  const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  const ovq=async poly=>{const around=poly.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
+    const sel=k=>'way(around:14,'+around+')["'+k+'"];node(around:14,'+around+')["'+k+'"];';
+    const ex='way(around:14,'+around+')["route"="ferry"];way(around:14,'+around+')["bridge"]["bridge"!="no"]["name"];way(around:14,'+around+')["tunnel"]["tunnel"!="no"]["name"];node(around:14,'+around+')["railway"="level_crossing"];';
+    const q='[out:json][timeout:40];('+sel('maxheight')+sel('maxwidth')+sel('maxweight')+ex+');out tags geom;';let err='';
+    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(30000)});if(r.ok)return (await r.json()).elements||[];err=u+' '+r.status}catch(e){err=u+' '+e.message}}
+    console.log('overpass failed',err);throw new Error('overpass '+err)};
+  const els=[];for(let i=0;i<pts.length-1;i+=180){els.push(...await ovq(pts.slice(i,Math.min(pts.length,i+181))))}
+  const j={elements:els};const fails=[],spots=[];const dense=densify(coords,12);
   (j.elements||[]).forEach(e=>{
     const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;
     const near=pos.filter(p=>distToPoly(p,dense)<=16);
