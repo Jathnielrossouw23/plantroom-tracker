@@ -372,26 +372,37 @@ function densify(coords,step){const o=[];for(let k=0;k<coords.length;k++){const 
 function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=hav(p,poly[k]);if(d<best)best=d}return best}
 function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
 async function limitsAlong(coords,load){
-  const pts=sampleRoute(coords,250);if(pts.length<2)return {ok:true,fails:[]};
+  const pts=sampleRoute(coords,250);if(pts.length<2)return {ok:true,fails:[],spots:[]};
   const poly=pts.slice(0,700),around=poly.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
   const sel=k=>'way(around:14,'+around+')["'+k+'"];node(around:14,'+around+')["'+k+'"];';
-  const q='[out:json][timeout:40];('+sel('maxheight')+sel('maxwidth')+sel('maxweight')+');out tags geom;';
+  const ex='way(around:14,'+around+')["route"="ferry"];way(around:14,'+around+')["bridge"]["bridge"!="no"]["name"];way(around:14,'+around+')["tunnel"]["tunnel"!="no"]["name"];node(around:14,'+around+')["railway"="level_crossing"];';
+  const q='[out:json][timeout:40];('+sel('maxheight')+sel('maxwidth')+sel('maxweight')+ex+');out tags geom;';
   const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
-  if(!r.ok)throw new Error('overpass '+r.status);const j=await r.json();const fails=[];const dense=densify(coords,12);
+  if(!r.ok)throw new Error('overpass '+r.status);const j=await r.json();const fails=[],spots=[];const dense=densify(coords,12);
   (j.elements||[]).forEach(e=>{
     const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;
     const near=pos.filter(p=>distToPoly(p,dense)<=16);
-    if(e.type==='way'&&near.length<2)return;if(!near.length)return;           // a road crossing over or under the route is not on it
+    if(e.type==='way'&&near.length<2&&tg.route!=='ferry')return;if(!near.length)return;   // a road crossing over or under the route is not on it
     const mid=near[Math.floor(near.length/2)];
+    const lims=[];let bad=false;
     [['maxheight','h',load.h,'height'],['maxwidth','w',load.w,'width'],['maxweight','kg',load.kg,'weight']].forEach(([tag,kd,need,kind])=>{
-      if(tg[tag]==null||!(need>0))return;if(tg['hgv:conditional']&&tag==='maxweight')return;
+      if(tg[tag]==null)return;if(tg['hgv:conditional']&&tag==='maxweight')return;
       const lim=limNum(tg[tag],kd==='kg'?'kg':kd);if(lim==null)return;
-      if(need>lim)fails.push({lat:mid[0],lon:mid[1],kind,limit:lim,load:need,name:tg.name||tg.ref||'',bridge:!!tg.bridge||tg.tunnel==='yes'||tg.man_made==='bridge'});
+      const fail=need>0&&need>lim;lims.push({kind,limit:lim,fail});
+      if(fail){bad=true;fails.push({lat:mid[0],lon:mid[1],kind,limit:lim,load:need,name:tg.name||tg.ref||'',bridge:!!tg.bridge||tg.tunnel==='yes'||tg.man_made==='bridge'})}
     });
+    let type=null;
+    if(tg.route==='ferry')type='ferry';else if(tg.railway==='level_crossing')type='crossing';
+    else if(tg.bridge&&tg.bridge!=='no')type='bridge';else if(tg.tunnel&&tg.tunnel!=='no')type='tunnel';
+    else if(lims.length)type=tg.bridge?'bridge':'limit';
+    if(type)spots.push({lat:mid[0],lon:mid[1],type,name:tg.name||tg.ref||'',lims,bad,
+      ferry:type==='ferry'?{op:tg.operator||'',dur:tg.duration||'',veh:tg.motor_vehicle||tg.vehicle||tg.hgv||''}:undefined});
   });
   // one marker per spot
   const out=[];fails.forEach(f=>{if(!out.some(o=>o.kind===f.kind&&hav([o.lat,o.lon],[f.lat,f.lon])<60))out.push(f)});
-  return {ok:true,fails:out};
+  const sp=[];spots.forEach(f=>{const d=sp.find(o=>(o.type===f.type&&hav([o.lat,o.lon],[f.lat,f.lon])<(f.type==='ferry'?3000:80))||(o.name&&o.name===f.name&&o.type===f.type&&hav([o.lat,o.lon],[f.lat,f.lon])<400));
+    if(d){f.lims.forEach(l=>{if(!d.lims.some(x=>x.kind===l.kind))d.lims.push(l)});d.bad=d.bad||f.bad}else sp.push(f)});
+  return {ok:true,fails:out,spots:sp.slice(0,60)};
 }
 async function osrm(pts,alt){
   const path=pts.map(p=>p[1]+','+p[0]).join(';');
@@ -401,7 +412,7 @@ const thin=(c,n)=>{if(c.length<=n)return c;const o=[],s=(c.length-1)/(n-1);for(l
 async function roadRoute(f,t,load){
   const T0=Date.now(),cand=[];
   const add=async(rt,label)=>{let lim;try{lim=await limitsAlong(rt.geometry.coordinates,load)}catch(e){lim=null}
-    cand.push({label,distance:rt.distance,duration:rt.duration,coords:thin(rt.geometry.coordinates,500),fails:lim?lim.fails:null,checked:!!lim,full:rt.geometry.coordinates})};
+    cand.push({label,distance:rt.distance,duration:rt.duration,coords:thin(rt.geometry.coordinates,500),fails:lim?lim.fails:null,spots:lim?lim.spots:[],checked:!!lim,full:rt.geometry.coordinates})};
   const base=await osrm([f,t],true);if(!base.length)return null;
   for(const rt of base.slice(0,3)){await add(rt,'osrm');if(Date.now()-T0>35000)break}
   let good=cand.find(c=>c.checked&&!c.fails.length);
@@ -417,9 +428,9 @@ async function roadRoute(f,t,load){
     }
   }
   const prim=cand[0];
-  const strip=c=>c?{distance:c.distance,duration:c.duration,coords:c.coords,fails:c.fails,checked:c.checked}:null;
+  const strip=c=>c?{distance:c.distance,duration:c.duration,coords:c.coords,fails:c.fails,spots:c.spots,checked:c.checked}:null;
   const unchecked=cand.some(c=>!c.checked);
-  return {distance:prim.distance,duration:prim.duration,coords:prim.coords,fails:prim.fails,checked:prim.checked,
+  return {distance:prim.distance,duration:prim.duration,coords:prim.coords,fails:prim.fails,spots:prim.spots||[],checked:prim.checked,
           alt:good&&good!==prim?strip(good):null,noClear:!good&&cand.every(c=>c.checked)&&prim.fails&&prim.fails.length>0,
           partial:unchecked,load}
 }
@@ -428,7 +439,7 @@ app.get('/api/route',guard,async(req,res)=>{
   if(f.length!==2||t.length!==2||[...f,...t].some(x=>!isFinite(x)))return res.json(null);
   const num=k=>{const v=parseFloat(req.query[k]);return isFinite(v)&&v>0?Math.round(v*10)/10:0};
   const load={h:num('h'),w:num('w'),kg:num('kg')};
-  const key='route2:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg;
+  const key='route3:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg;
   try{
     const hit=await pool.query("select data from docs where col='_cache' and id=$1",[key]);
     if(hit.rows.length)return res.json(hit.rows[0].data);
