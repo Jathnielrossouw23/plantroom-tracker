@@ -375,12 +375,10 @@ async function limitsAlong(coords,load){
   const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
   const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
   const ovq=async poly=>{const around=poly.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(',');
-    const sel=k=>'way(around:14,'+around+')["'+k+'"];node(around:14,'+around+')["'+k+'"];';
-    const ex='way(around:14,'+around+')["route"="ferry"];way(around:14,'+around+')["bridge"]["bridge"!="no"]["name"];way(around:14,'+around+')["tunnel"]["tunnel"!="no"]["name"];node(around:14,'+around+')["railway"="level_crossing"];';
-    const q='[out:json][timeout:40];('+sel('maxheight')+sel('maxwidth')+sel('maxweight')+ex+');out tags geom;';let err='';
-    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(30000)});if(r.ok)return (await r.json()).elements||[];err=u+' '+r.status}catch(e){err=u+' '+e.message}}
+    const q='[out:json][timeout:40];way(around:14,'+around+')->.w;node(around:14,'+around+')->.n;(way.w["maxheight"];way.w["maxwidth"];way.w["maxweight"];way.w["route"="ferry"];way.w["bridge"]["bridge"!="no"]["name"];way.w["tunnel"]["tunnel"!="no"]["name"];node.n["maxheight"];node.n["maxwidth"];node.n["maxweight"];node.n["railway"="level_crossing"];);out tags geom;';let err='';
+    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(30000)});if(r.ok)return (await r.json()).elements||[];err=(err?err+' | ':'')+u+' '+r.status}catch(e){err=(err?err+' | ':'')+u+' '+e.message}}
     console.log('overpass failed',err);throw new Error('overpass '+err)};
-  const els=[];for(let i=0;i<pts.length-1;i+=180){els.push(...await ovq(pts.slice(i,Math.min(pts.length,i+181))))}
+  const els=[];for(let i=0;i<pts.length-1;i+=100){els.push(...await ovq(pts.slice(i,Math.min(pts.length,i+101))))}
   const j={elements:els};const fails=[],spots=[];const dense=densify(coords,12);
   (j.elements||[]).forEach(e=>{
     const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;
