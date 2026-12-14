@@ -2142,11 +2142,11 @@ function drawSheet(cv,monthStr,mode){
     let cx=x;c.fillStyle='#e2e8f0';c.fillRect(x,yy,w,rowH);c.fillStyle='#0f172a';cols.forEach((h,i)=>{c.fillText(h,cx+6,yy+16);cx+=ws[i]});yy+=rowH;c.font='13px '+FN;
     rows.forEach(r=>{cx=x;c.strokeStyle='#cbd5e1';c.strokeRect(x,yy,w,rowH);r.forEach((v,i)=>{if(v&&v.sw){c.fillStyle=v.sw;c.fillRect(cx+6,yy+4,22,16)}else{c.fillStyle='#1f2937';c.fillText(String(v),cx+6,yy+16)}cx+=ws[i]});yy+=rowH})};
   const sched=[...at].sort((a,b)=>planOf(a).p0-planOf(b).p0).slice(0,12).map(u=>{const p=planOf(u),s=L.slots.get(u.id),rot=s&&!s.nofit&&s.rot;const a=rot?u.wid:u.len,b=rot?u.len:u.wid;return [{sw:unitCol(u.id)},u.id+'  '+capJob(u).slice(0,18),Math.round(a*1000)+' × '+Math.round(b*1000),Math.round(capFoot(u))+' m²',fmtS(p.p0),fmtS(p.p1-DAY)]});
-  table(40,ty,'Plantroom schedule – '+mon,['Key','Plantroom / job','Size (mm)','Footprint','Planned start','Planned end'],sched.length?sched:[['','No plantrooms planned','','','','']],[40,210,110,90,100,100]);
-  table(720,ty,'Capacity schedule – '+mon,['Area','Available floor area','Gross floor area','Space remaining'],[
+  table(40,ty,'Plantroom schedule',['Key','Plantroom / job','Size (mm)','Footprint','Planned start','Planned end'],sched.length?sched:[['','No plantrooms planned','','','','']],[40,210,110,90,100,100]);
+  table(720,ty,'Capacity schedule',['Area','Available floor area','Gross floor area','Space remaining'],[
     ['External module storage','n/a (not planned)',Math.round(ya)+' m²','100%'],
     ['Internal module floor',Math.round(rem)+' m²',Math.round(A)+' m²',Math.round(rem/A*100)+'%'],
-    ['Plantrooms on '+fmtS(t),at.length+' planned','',Math.round(occ)+' m² incl. allowance']],[190,130,120,140]);
+    ['Plantrooms planned',at.length+' planned','',Math.round(occ)+' m² incl. allowance']],[190,130,120,140]);
   c.fillStyle='#475569';c.font='13px '+FN;c.textAlign='left';c.fillText('Positions are the proposed layout; plantrooms already sent are not shown. Dates come from the programme. Areas are footprint + '+ALLOW+' m working allowance. Generated '+new Date().toLocaleString('en-GB')+'.',40,H-20);
   // title block
   const bx=1320,bw=262,by=20,bh=H-40;c.strokeStyle='#0f172a';c.lineWidth=1.5;c.strokeRect(bx,by,bw,bh);c.lineWidth=1;
@@ -2164,7 +2164,7 @@ function drawSheet(cv,monthStr,mode){
   c.fillStyle='#64748b';c.font='7px '+FN;
   hl(by2-34);c.fillText('Scale @A3',bx+6,by2-25);c.fillText('Date',bx+80,by2-25);c.fillText('Drawn',bx+150,by2-25);c.fillText('Checked',bx+208,by2-25);c.fillStyle='#1f2937';c.font='11px '+FN;c.fillText('As indicated',bx+6,by2-8);c.fillText(new Date().toLocaleDateString('en-GB'),bx+80,by2-8);c.fillText(TB.drawn||'–',bx+150,by2-8);c.fillText(TB.checked||'–',bx+208,by2-8);by2-=34;
   hl(by2-34);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Project status',bx+6,by2-25);c.fillText('Revision',bx+200,by2-25);c.fillStyle='#991b1b';c.font='bold 12px '+FN;c.fillText(TB.status,bx+6,by2-8);c.fillStyle='#1f2937';c.fillText(TB.rev,bx+200,by2-8);by2-=34;
-  hl(by2-52);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Drawing title',bx+6,by2-43);wrap(TB.title+' - '+first.toLocaleDateString('en-GB',{month:'short',year:'2-digit'}),bx+6,by2-30,bw-12,12,'11px '+FN);by2-=52;
+  hl(by2-52);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Drawing title',bx+6,by2-43);wrap(TB.title,bx+6,by2-30,bw-12,12,'11px '+FN);by2-=52;
   hl(by2-50);c.fillStyle='#64748b';c.font='7px '+FN;c.fillText('Project',bx+6,by2-41);wrap(TB.proj,bx+6,by2-28,bw-12,12,'11px '+FN);by2-=50;
   hl(by2-62);c.fillStyle='#0f172a';c.textAlign='left';c.font='bold 25px '+FN;c.fillText('alternative',bx+8,by2-30);const aw=c.measureText('alternative').width;c.fillStyle='#9a3412';c.fillText('HEAT',bx+8+aw,by2-30);c.fillStyle='#64748b';c.font='9px '+FN;c.fillText('Commercial Energy Solutions',bx+10,by2-14);by2-=62;
   // revision table
