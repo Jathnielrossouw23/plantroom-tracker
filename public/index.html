@@ -3321,7 +3321,7 @@ function twinBg(){const c=document.createElement('canvas');c.width=2;c.height=25
 const twinBgTex=twinBg();
 function twSync(){document.body.classList.toggle('twin',TWIN&&tab==='3d')}
 function applyTwin(on){TWIN=on;twSync();$('tTwin').setAttribute('aria-pressed',on);
-  scene.background=on?twinBgTex:bg0;twinGrid.visible=on;
+  scene.background=on?twinBgTex:bg0;twinGrid.visible=false;
   if(lightH){lightH.color.set(on?0x8fb8ff:0xffffff);lightH.groundColor.set(on?0x0a1426:0xaab3be);lightH.intensity=on?0.75:0.85}
   sun.color.set(on?0x9ec5ff:0xffffff);sun.intensity=on?0.55:0.6;
   ground.material.color.set(on?0x2b3d5c:0xffffff);ground.material.needsUpdate=true;
