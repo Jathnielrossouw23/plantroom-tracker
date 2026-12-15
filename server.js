@@ -537,13 +537,13 @@ app.get('/api/route',guard,async(req,res)=>{
   const load={h:num('h'),w:num('w'),kg:num('kg'),l:num('l')};
   const via=String(req.query.via||'').split(';').filter(Boolean).slice(0,8).map(x=>x.split(',').map(Number)).filter(a=>a.length===2&&a.every(isFinite));
   const vk=via.map(a=>a[0].toFixed(4)+','+a[1].toFixed(4)).join(';');
-  const key='route5:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg+':'+load.l+(vk?':v'+vk:'');
+  const key='route6:'+[...f,...t].map(x=>x.toFixed(4)).join(',')+':'+load.h+':'+load.w+':'+load.kg+':'+load.l+(vk?':v'+vk:'');
   try{
     const hit=await pool.query("select data from docs where col='_cache' and id=$1",[key]);
     if(hit.rows.length)return res.json(hit.rows[0].data);
     let v=null;if(inNI(f)&&inGB(t)){try{v=await ferryRoute(f,t,load,via)}catch(e){console.log('ferry',e.message)}}
     if(!v)v=await roadRoute(f,t,load,via);
-    if(v&&!v.partial)await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
+    if(v&&!v.partial&&((v.spots||[]).length||(v.fails||[]).length))await pool.query("insert into docs(col,id,data) values('_cache',$1,$2) on conflict do nothing",[key,v]);
     res.json(v);
   }catch(e){console.log('route',e.message);res.json(null)}
 });
