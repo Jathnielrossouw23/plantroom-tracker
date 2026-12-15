@@ -3007,7 +3007,12 @@ function planNote(u,pl,SD){
     return base+(sh>pl.p1?' · sent '+wk(sh-pl.p1)+' late':' · sent '+(sh<pl.p0?wk(pl.p0-sh)+' early':'on plan'))}
   if(now>pl.p0+DAY*3)return base+' · due to start';return base
 }
-function renderCal(){
+function fitCalRows(){const body=$('calBody');if(!body||tab!=='cal')return;const rs=[...body.querySelectorAll('.calrow.gr')];if(!rs.length)return;
+  const top=body.getBoundingClientRect().top,avail=(window.innerHeight-top)-44-130,h=Math.max(46,Math.min(90,Math.floor(avail/rs.length)));
+  rs.forEach(r=>{r.style.height=h+'px';r.querySelectorAll('.calbar').forEach(b=>{b.style.top=Math.round((h-20)/2)+'px'})})}
+window.addEventListener('resize',()=>{if(tab==='cal')renderCal()});
+function renderCal(){renderCal0();try{fitCalRows()}catch(e){}}
+function renderCal0(){
   const body=$('calBody'),sum=$('calSum');if(!body||tab!=='cal')return;body.textContent='';
   const SD=stageDates(),now=Date.now(),RECENT=28*DAY;
   // rows: plantrooms in the warehouse (Started/Built) + recently sent for delivery
@@ -3021,7 +3026,7 @@ function renderCal(){
   let lo=wkStart(now)-5*WEEK,hi=wkStart(now)+10*WEEK;
   info.forEach(i=>{if(i.pl){lo=Math.min(lo,wkStart(i.pl.p0)-WEEK);hi=Math.max(hi,i.pl.p1+WEEK)}lo=Math.min(lo,wkStart(i.s0)-WEEK)});
   const W=[];for(let t=lo;t<=hi;t+=WEEK)W.push(t);
-  const CW=36,LW=210,X=t=>(t-lo)/WEEK*CW;
+  const LW=210,CW=Math.max(36,Math.floor(((body.clientWidth||1200)-LW-24)/Math.max(1,W.length))),X=t=>(t-lo)/WEEK*CW;
   // header summary: actual warehouse use
   const inW=rows.filter(u=>['started','built'].includes(info.get(u.id).st)),floorA=Math.max(1,(FLOOR.x1-FLOOR.x0-2*WALL_MARGIN)*(FLOOR.z1-FLOOR.z0-2*WALL_MARGIN)-OBST.concat(KEEP_CLEAR).reduce((a,o)=>a+(o[1]-o[0])*(o[3]-o[2]),0));
   const used=inW.reduce((a,u)=>a+(u.len+GAP)*(u.wid+GAP),0),avg=inW.length?used/inW.length:0;
