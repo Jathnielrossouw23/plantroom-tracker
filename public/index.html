@@ -706,8 +706,8 @@ header{position:sticky !important;top:0;z-index:60;flex:none}body:not(.mob){over
         <label for="nId">ID</label><input type="text" id="nId" placeholder="PR-013" autocapitalize="characters">
         <label for="nName">Name</label><input type="text" id="nName" placeholder="Plantroom 13">
         <label for="nJob">Job / project</label><input type="text" id="nJob" placeholder="J-2213">
-        <div class="two"><div><label for="nLen">Length (m)</label><input type="text" id="nLen" value="6"></div>
-        <div><label for="nWid">Width (m)</label><input type="text" id="nWid" value="3"></div></div>
+        <div class="two"><div><label for="nLen">Length (m)</label><input type="text" id="nLen" value="" placeholder="e.g. 6"></div>
+        <div><label for="nWid">Width (m)</label><input type="text" id="nWid" value="" placeholder="e.g. 3"></div></div>
         <label for="nHgt">Height (m, optional)</label><input type="text" id="nHgt" placeholder="for door / headroom checks">
         <label for="nSizeSt">Size status</label><select id="nSizeSt"><option value="est">Estimated (tender / rough)</option><option value="design">Design (from model / GA)</option><option value="conf">Confirmed (fabrication drawing)</option></select>
         <div class="muted" id="nSizeHint" style="margin-top:4px"></div>
@@ -2879,13 +2879,19 @@ $('add').addEventListener('click',async()=>{
   const l=num($('nLen').value),w=num($('nWid').value);
   if(!id){flash(m,'Enter an ID',false);return}
   if(allUnits.has(id)||units.has(id)){flash(m,id+' already exists',false);return}
-  if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter a length (max 20 m) and width (max 6 m)',false);return}
+  if(!(l>0&&w>0&&l<=20&&w<=6)){flash(m,'Enter the size: length (max 20 m) and width (max 6 m)',false);const f=!(l>0)?$('nLen'):$('nWid');f.focus();f.style.outline='2px solid #dc2626';setTimeout(()=>{f.style.outline=''},2500);return}
   const u={id,name:$('nName').value.trim()||id,job:$('nJob').value.trim(),status:'not_started',site:SITE,len:l,wid:w,hgt:Math.max(0,num($('nHgt').value)||0),sizeStatus:$('nSizeSt').value||'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
   await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
-  flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value='';select(id,true);
+  flash(m,id+' added',true);$('nId').value=$('nName').value=$('nJob').value=$('nLen').value=$('nWid').value='';delete $('nLen').dataset.t;$('nSizeHint').textContent='';select(id,true);
 });
-['nName','nJob'].forEach(i=>$(i).addEventListener('input',()=>{const t=typeSize($('nName').value+' '+$('nJob').value);$('nSizeHint').textContent=t.hit?'Default for this type: '+t.len+' × '+t.wid+' m (estimated). Change it if you know better.':'';if(t.hit&&!$('nLen').dataset.t){$('nLen').value=t.len;$('nWid').value=t.wid}}));
+['nName','nJob'].forEach(i=>$(i).addEventListener('input',()=>{const t=typeSize($('nName').value+' '+$('nJob').value);$('nSizeHint').textContent=t.hit?'Default for this type: '+t.len+' × '+t.wid+' m (estimated). Change it if you know better.':'';}));
 ['nLen','nWid'].forEach(i=>$(i).addEventListener('input',()=>{$('nLen').dataset.t='1'}));
+// typing a name prompts for the size: jump to Length (suggesting the usual size for that type if one matches)
+$('nName').addEventListener('change',()=>{if(!$('nName').value.trim())return;const L=$('nLen');if(L.value&&W_OK())return;
+  const t=typeSize($('nName').value+' '+$('nJob').value);if(t.hit){L.placeholder=t.len;$('nWid').placeholder=t.wid}
+  $('nSizeHint').textContent='What size is it? Enter length and width in metres'+(t.hit?' (usual for this type: '+t.len+' \u00D7 '+t.wid+' m).':'.');
+  L.focus();L.style.outline='2px solid #2563eb';setTimeout(()=>{L.style.outline=''},2500)});
+const W_OK=()=>{const w=num($('nWid').value);return w>0};
 $('seed').addEventListener('click',async()=>{
   const find=n=>PLACES.find(p=>p[0]===n);const S=n=>({name:n+' site',lat:find(n)[1],lon:find(n)[2]});
   const sizes=[[6,3],[8,3],[6,3],[10,3.2],[6,3],[8,3],[6,3],[7,3],[9,3],[6,3],[8,3],[6,2.5]];
