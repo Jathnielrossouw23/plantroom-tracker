@@ -2734,6 +2734,7 @@ const QA_CHECKS=[
  ['labels','Nameplates, labels and O&M data pack','Documents & compliance'],
  ['dispatch','Dispatch pack complete: drawings, certificates, O&M, risk assessment and method statement','Dispatch']
 ];
+{const _o=['Documents & compliance','Build','Test','Dispatch'];QA_CHECKS.sort((x,y)=>_o.indexOf(x[2])-_o.indexOf(y[2]))}
 const qaIdx=()=>WORKSTREAMS.findIndex(x=>x[0]==='qa');
 function qaInfo(u){const q=u.qa||{},ck=q.checks||{},df=q.defects||[];return {ck,df,open:df.filter(d=>d.status!=='closed'),passed:QA_CHECKS.filter(c=>ck[c[0]]&&(ck[c[0]].res==='pass'||ck[c[0]].res==='na')).length,stamp:(q.stamp&&!q.stamp.voided)?q.stamp:null,voided:q.stamp&&q.stamp.voided?q.stamp:null}}
 function pickPhotoD(cb){const i=document.createElement('input');i.type='file';i.accept='image/*';i.setAttribute('capture','environment');i.onchange=()=>{const f=i.files&&i.files[0];if(!f)return;const img=new Image(),url=URL.createObjectURL(f);img.onload=()=>{const s=Math.min(1,1280/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);cb(cv.toDataURL('image/jpeg',0.7))};img.src=url};i.click()}

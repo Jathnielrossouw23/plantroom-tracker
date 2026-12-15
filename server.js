@@ -182,6 +182,7 @@ const QA_CHECKS=[
  ['labels','Nameplates, labels and O&M data pack','Documents & compliance'],
  ['dispatch','Dispatch pack complete: drawings, certificates, O&M, risk assessment and method statement','Dispatch']
 ];
+{const _o=['Documents & compliance','Build','Test','Dispatch'];QA_CHECKS.sort((x,y)=>_o.indexOf(x[2])-_o.indexOf(y[2]))}
 const qaOf=u=>{const q=u.qa||{};return {checks:q.checks||{},defects:q.defects||[]}};
 const qaOpen=u=>qaOf(u).defects.filter(d=>d.status!=='closed');
 const qaPassed=u=>{const c=qaOf(u).checks;return QA_CHECKS.filter(([k])=>c[k]&&(c[k].res==='pass'||c[k].res==='na')).length};
