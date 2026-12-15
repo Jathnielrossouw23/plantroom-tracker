@@ -404,6 +404,7 @@ function limNum(v,kind){v=String(v||'').trim().toLowerCase();if(!v||/^(none|defa
 function densify(coords,step){const o=[];for(let k=0;k<coords.length;k++){const p=[coords[k][1],coords[k][0]];o.push(p);if(k){const a=[coords[k-1][1],coords[k-1][0]],n=Math.floor(hav(a,p)/step);for(let s=1;s<n;s++)o.push([a[0]+(p[0]-a[0])*s/n,a[1]+(p[1]-a[1])*s/n])}}return o}
 function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=hav(p,poly[k]);if(d<best)best=d}return best}
 function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
+const OVC=new Map();
 async function limitsAlong(coords,load){
   const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
   const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.osm.jp/api/interpreter','https://overpass.private.coffee/api/interpreter'];
@@ -411,12 +412,14 @@ async function limitsAlong(coords,load){
     let s0=90,w0=190,n0=-90,e0=190;w0=1e9;e0=-1e9;poly.forEach(p=>{s0=Math.min(s0,p[0]);n0=Math.max(n0,p[0]);w0=Math.min(w0,p[1]);e0=Math.max(e0,p[1])});
     const m=0.0004,bb=[s0-m,w0-m,n0+m,e0+m].map(x=>x.toFixed(5)).join(',');
     const q='[out:json][timeout:50][bbox:'+bb+'];(way["maxheight"];way["maxwidth"];way["maxweight"];way["route"="ferry"];way["bridge"]["bridge"!="no"]["name"];way["tunnel"]["tunnel"!="no"]["name"];node["maxheight"];node["maxwidth"];node["maxweight"];node["railway"="level_crossing"];);out tags geom;';let err='';
-    for(let rd=0;rd<3;rd++){if(rd)await new Promise(r=>setTimeout(r,2500*rd));err='';
-    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(20000)});if(r.ok){const tx=await r.text();try{return JSON.parse(tx).elements||[]}catch(e){err=(err?err+' | ':'')+u+' body:'+tx.replace(/\s+/g,' ').replace(/<[^>]+>/g,' ').slice(0,200);continue}}err=(err?err+' | ':'')+u+' '+r.status}catch(e){err=(err?err+' | ':'')+u+' '+e.message+(e.cause?' ('+(e.cause.code||e.cause.message)+')':'')}}
-    }
+    const ck='ov:'+bb;const hit=OVC.get(ck);if(hit&&Date.now()-hit.t<6*3600e3)return hit.v;
+    const one=async u=>{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(15000)});
+      if(!r.ok)throw new Error(u+' '+r.status);const tx=await r.text();let j;try{j=JSON.parse(tx)}catch(e){throw new Error(u+' body:'+tx.replace(/\s+/g,' ').replace(/<[^>]+>/g,' ').slice(0,120))}return j.elements||[]};
+    for(let rd=0;rd<2;rd++){if(rd)await new Promise(r=>setTimeout(r,1500));
+      try{const v=await Promise.any(OVP.map(one));OVC.set(ck,{t:Date.now(),v});return v}catch(e){err=(e.errors||[e]).map(x=>x.message+(x.cause?' ('+(x.cause.code||x.cause.message)+')':'')).join(' | ')}}
     console.log('overpass failed',bb,err);throw new Error('overpass '+err)};
   const chunks=[];for(let i=0;i<pts.length-1;i+=50)chunks.push(pts.slice(i,Math.min(pts.length,i+51)));
-  const els=[];let ci=0;await Promise.all([0,1].map(async()=>{while(ci<chunks.length){const c=chunks[ci++];els.push(...await ovq(c))}}));
+  const els=[];let ci=0;await Promise.all([0,1,2,3].map(async()=>{while(ci<chunks.length){const c=chunks[ci++];els.push(...await ovq(c))}}));
   const seenE=new Set();const j={elements:els.filter(e=>{const k=e.type+e.id;if(seenE.has(k))return false;seenE.add(k);return true})};const fails=[],spots=[];const dense=densify(coords,12);
   (j.elements||[]).forEach(e=>{
     const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;
