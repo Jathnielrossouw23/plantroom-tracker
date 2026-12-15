@@ -406,15 +406,17 @@ function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=
 function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
 async function limitsAlong(coords,load){
   const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
-  const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter'];
+  const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.osm.jp/api/interpreter','https://overpass.private.coffee/api/interpreter'];
   const ovq=async poly=>{
     let s0=90,w0=190,n0=-90,e0=190;w0=1e9;e0=-1e9;poly.forEach(p=>{s0=Math.min(s0,p[0]);n0=Math.max(n0,p[0]);w0=Math.min(w0,p[1]);e0=Math.max(e0,p[1])});
     const m=0.0004,bb=[s0-m,w0-m,n0+m,e0+m].map(x=>x.toFixed(5)).join(',');
     const q='[out:json][timeout:50][bbox:'+bb+'];(way["maxheight"];way["maxwidth"];way["maxweight"];way["route"="ferry"];way["bridge"]["bridge"!="no"]["name"];way["tunnel"]["tunnel"!="no"]["name"];node["maxheight"];node["maxwidth"];node["maxweight"];node["railway"="level_crossing"];);out tags geom;';let err='';
-    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(45000)});if(r.ok){const tx=await r.text();try{return JSON.parse(tx).elements||[]}catch(e){err=(err?err+' | ':'')+u+' body:'+tx.replace(/\s+/g,' ').replace(/<[^>]+>/g,' ').slice(0,200);continue}}err=(err?err+' | ':'')+u+' '+r.status}catch(e){err=(err?err+' | ':'')+u+' '+e.message+(e.cause?' ('+(e.cause.code||e.cause.message)+')':'')}}
+    for(let rd=0;rd<3;rd++){if(rd)await new Promise(r=>setTimeout(r,2500*rd));err='';
+    for(const u of OVP){try{const r=await fetch(u,{method:'POST',headers:{'user-agent':UA,'content-type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:AbortSignal.timeout(20000)});if(r.ok){const tx=await r.text();try{return JSON.parse(tx).elements||[]}catch(e){err=(err?err+' | ':'')+u+' body:'+tx.replace(/\s+/g,' ').replace(/<[^>]+>/g,' ').slice(0,200);continue}}err=(err?err+' | ':'')+u+' '+r.status}catch(e){err=(err?err+' | ':'')+u+' '+e.message+(e.cause?' ('+(e.cause.code||e.cause.message)+')':'')}}
+    }
     console.log('overpass failed',bb,err);throw new Error('overpass '+err)};
   const chunks=[];for(let i=0;i<pts.length-1;i+=50)chunks.push(pts.slice(i,Math.min(pts.length,i+51)));
-  const els=[];let ci=0;await Promise.all([0,1,2].map(async()=>{while(ci<chunks.length){const c=chunks[ci++];els.push(...await ovq(c))}}));
+  const els=[];let ci=0;await Promise.all([0,1].map(async()=>{while(ci<chunks.length){const c=chunks[ci++];els.push(...await ovq(c))}}));
   const seenE=new Set();const j={elements:els.filter(e=>{const k=e.type+e.id;if(seenE.has(k))return false;seenE.add(k);return true})};const fails=[],spots=[];const dense=densify(coords,12);
   (j.elements||[]).forEach(e=>{
     const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;

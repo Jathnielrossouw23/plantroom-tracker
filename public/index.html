@@ -2362,6 +2362,7 @@ let viaMap={};try{viaMap=JSON.parse(localStorage.getItem('rv7')||'{}')||{}}catch
 const viaOf=id=>viaMap[id]||[];
 function saveVia(){try{localStorage.setItem('rv7',JSON.stringify(viaMap))}catch(e){}}
 function routeKey(u){const d=destOf(u);if(!(warehouse&&d))return '';const l=loadOf(u);return [warehouse.lat,warehouse.lon,d.lat,d.lon].map(x=>(+x).toFixed(4)).join(',')+'|'+l.h+'|'+l.w+'|'+l.l+'|f3|'+viaOf(u.id).map(v=>v[0].toFixed(4)+','+v[1].toFixed(4)).join(';')}
+const RETRY={};
 function ensureRoute(u){
   const key=routeKey(u);if(!key)return null;
   const cur=routes.get(u.id);if(cur&&cur.key===key)return cur;
@@ -2371,6 +2372,7 @@ function ensureRoute(u){
   queued(()=>srv('/api/route?from='+warehouse.lat+','+warehouse.lon+'&to='+dd.lat+','+dd.lon+(ld.h?'&h='+ld.h:'')+(ld.w?'&w='+ld.w:'')+(ld.l?'&l='+ld.l:'')+(viaOf(u.id).length?'&via='+viaOf(u.id).map(v=>v[0].toFixed(5)+','+v[1].toFixed(5)).join(';'):'')),150).then(r=>{
     if(r&&r.coords){rec.state='ok';rec.km=r.distance/1000;rec.min=r.duration/60*HGV_FACTOR+(r.seaMin||0);rec.sea=r.sea||null;rec.ferry=r.ferry||null;rec.coords=r.coords;rec.fails=r.fails||[];rec.spots=r.spots||[];rec.checked=!!r.checked;rec.noClear=!!r.noClear;rec.partial=!!r.partial;
       if(r.alt){rec.alt={km:r.alt.distance/1000,min:r.alt.duration/60*HGV_FACTOR,coords:r.alt.coords}}}else rec.state='none';
+    if(r&&r.coords&&!r.checked){const n=(RETRY[u.id]||0)+1;RETRY[u.id]=n;if(n<=4)setTimeout(()=>{const c=routes.get(u.id);if(c===rec&&units.get(u.id)){routes.delete(u.id);ensureRoute(units.get(u.id))}},60000)}
     if(tab==='map')drawMap();else renderList();
   });
   return rec;
@@ -2441,7 +2443,7 @@ function restrNote0(u,rt){
   const d=el('div','muted');const ld=rt.load||loadOf(u);
   if(!ld.h&&!ld.w){d.textContent='Add the plantroom height / width to check the road route for restrictions';return d}
   const lt='Load '+(ld.h?ld.h+' m high (incl. trailer)':'')+(ld.h&&ld.w?', ':'')+(ld.w?ld.w+' m wide':'');
-  if(!rt.checked){d.textContent=lt+' · restriction check unavailable, try again later';return d}
+  if(!rt.checked){d.style.color='#b45309';d.style.fontWeight='700';d.textContent=lt+' · LIMITS NOT CHECKED: the road-data service is not answering, so bridges and height / width / weight limits on this route are unknown. Retrying automatically every minute.';return d}
   const ss=spotSummary(rt);const tail=ss?' · On the route: '+ss+'.':'';
   if(!(rt.fails||[]).length){d.style.color='#166534';d.textContent=lt+' · no height / width limits found on the route'+(rt.partial?' (some alternatives unchecked)':'')+tail;return d}
   d.style.color='#991b1b';d.textContent=lt+' · '+rt.fails.length+' restriction'+(rt.fails.length>1?'s':'')+' on the fastest route: '+rt.fails.map(restrText).join('; ')+'. '+(rt.alt?'Green dashed detour avoids them (+'+Math.max(0,Math.round(rt.alt.km-rt.km))+' km).':rt.noClear?'No clear alternative found: plan an escort or a different delivery approach.':'')+tail;return d}
