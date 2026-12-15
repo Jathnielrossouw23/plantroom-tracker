@@ -3128,14 +3128,29 @@ function renderCal0(){
   {const nr=el('div','calrow calnew adm'),nl=el('div','callab'),ni=document.createElement('input');ni.type='text';ni.placeholder='+ New plantroom: type the name and press Enter';ni.autocomplete='off';
     nl.style.width='min(520px,92vw)';ni.style.cssText='width:100%;box-sizing:border-box;padding:5px 8px';nl.appendChild(ni);nr.appendChild(nl);grid.appendChild(nr);
     ni.addEventListener('click',e=>e.stopPropagation());
-    ni.addEventListener('keydown',async e=>{if(e.key!=='Enter')return;e.preventDefault();const name=ni.value.trim();if(!name)return;ni.disabled=true;
-      try{const ids=[...allUnits.keys(),...units.keys()].map(k=>{const m=/(\d+)$/.exec(k);return m?+m[1]:0});const pf=SITE_DEF().pfx||'PR-';const id=pf+String(Math.max(0,...ids)+1).padStart(3,'0');
-        const t=typeSize(name),l=t.hit?t.len:6,w=t.hit?t.wid:3;
-        const u={id,name,job:'',status:'not_started',site:SITE,len:l,wid:w,hgt:0,sizeStatus:'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
-        await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
-        ni.value='';ni.placeholder='Added '+id+' \u2013 type another name and press Enter'}
-      catch(err){ni.placeholder='Could not add: '+(err&&err.message||'error')}
-      ni.disabled=false;setTimeout(()=>{const x=document.querySelector('.calnew input');if(x)x.focus()},400)})}
+    ni.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const name=ni.value.trim();if(!name)return;
+      // ask for the size before the plantroom joins the schedule
+      const t=typeSize(name);nl.textContent='';nl.style.width='min(760px,96vw)';
+      const wrap=el('div',null);wrap.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+      const lab=el('b',null,name);const mk=(ph,val)=>{const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.placeholder=ph;i.value=val;i.style.cssText='width:90px;padding:5px 8px;box-sizing:border-box';i.addEventListener('click',ev=>ev.stopPropagation());return i};
+      const li=mk('Length (m)',''),wi=mk('Width (m)','');if(t.hit){li.placeholder='e.g. '+t.len;wi.placeholder='e.g. '+t.wid}
+      const msg=el('span','muted','What size is it? Enter length and width in metres'+(t.hit?' (usual for this type: '+t.len+' \u00D7 '+t.wid+' m)':''));
+      const ok=el('button','btn sm','Add to schedule'),no=el('button','btn sm','Cancel');ok.type=no.type='button';
+      const hi=x=>{x.style.outline='2px solid #dc2626';x.focus();setTimeout(()=>{x.style.outline=''},2500)};
+      const go=async()=>{const l=num(li.value),w=num(wi.value);
+        if(!(l>0)){msg.textContent='Enter the length (max 20 m)';hi(li);return}
+        if(!(w>0)){msg.textContent='Enter the width (max 6 m)';hi(wi);return}
+        if(l>20||w>6){msg.textContent='Too big for the warehouse: length max 20 m, width max 6 m';hi(l>20?li:wi);return}
+        ok.disabled=true;
+        try{const ids=[...allUnits.keys(),...units.keys()].map(k=>{const m=/(\d+)$/.exec(k);return m?+m[1]:0});const pf=SITE_DEF().pfx||'PR-';const id=pf+String(Math.max(0,...ids)+1).padStart(3,'0');
+          const u={id,name,job:'',status:'not_started',site:SITE,len:l,wid:w,hgt:0,sizeStatus:'est',pos:null,dest:null,completed:null,updatedAt:nowIso(),updatedBy:who||'unknown'};
+          await saveUnit(u);await logEvent({unit:id,name:u.name,from:'',to:'not_started',site:'',by:who||'unknown',at:nowIso(),note:'added'});
+          toast(id+' added to the schedule',true)}
+        catch(err){msg.textContent='Could not add: '+(err&&err.message||'error');ok.disabled=false;return}
+        renderCal()};
+      ok.addEventListener('click',go);no.addEventListener('click',()=>renderCal());
+      [li,wi].forEach(i=>i.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();go()}else if(ev.key==='Escape')renderCal()}));
+      wrap.append(lab,li,wi,ok,no,msg);nl.appendChild(wrap);li.focus()})}
   const line=el('div','calnow');line.style.left=(LW+X(now))+'px';grid.appendChild(line);
   body.appendChild(grid);
   if(!body._sc){body._sc=1;body.scrollLeft=Math.max(0,X(now)-200)}
