@@ -161,17 +161,39 @@ const statusOf=u=>LEGACY[u.status]||(LABEL[u.status]?u.status:'not_started');
 const workOf=u=>{if(u.work)return u.work;const w={};if(['built','shipped','on_site','complete'].includes(statusOf(u)))WORK.forEach(([k])=>{w[k]={at:null,by:'earlier'}});return w};
 
 /* ---- Quality assurance: recorded checks + defects. Defects block QA and everything after it (and sending for delivery) until corrected and re-checked by a scan ---- */
-const QA_CHECKS=[['dims','Overall size and dimensions to drawing'],['steel','Steelwork and welds inspected'],['plant','Plant positioned and fixed to drawing'],['pipe_test','Pipework pressure test'],['pipe_id','Pipework labelled, flow direction marked'],['lagging','Insulation and cladding complete'],['elec','Electrical tests: insulation, continuity, earth'],['fat','Controls and BMS factory acceptance test'],['finish','Finish, paint and cleanliness'],['labels','Nameplates, labels and O&M data']];
+const QA_CHECKS=[
+ ['itp','Inspection & test plan (ITP) issued for this job, hold points signed','Documents & compliance'],
+ ['matcert','Material certificates (EN 10204 3.1) on file: steel, pipe, fittings, valves','Documents & compliance'],
+ ['dims','Overall size and dimensions to drawing','Build'],
+ ['steel','Steelwork and welds inspected (welds to WPS by qualified welders, weld map and records, EN 1090 / ISO 3834)','Build'],
+ ['plant','Plant positioned and fixed to drawing','Build'],
+ ['pipe_test','Pipework pressure test, certificate with gauge calibration ID','Test'],
+ ['pipe_clean','Pipework flushed and cleaned, records kept (BSRIA BG 29)','Test'],
+ ['pipe_id','Pipework labelled, flow direction marked','Build'],
+ ['lagging','Insulation and cladding complete','Build'],
+ ['fire','Fire performance certificates on file for cladding and insulation (EN 13501 class)','Documents & compliance'],
+ ['elec','Electrical tests: insulation, continuity, earth (BS 7671 / BS EN 60204-1)','Test'],
+ ['panel','Control panel built to BS EN 61439, rating plate and test record','Documents & compliance'],
+ ['fgas','Refrigerant circuits leak tested and F-gas records (mark N/A if none fitted)','Test'],
+ ['fat','Controls and BMS factory acceptance test','Test'],
+ ['lift','Lifting points, weight plate and lifting certificates (LOLER) checked','Dispatch'],
+ ['finish','Finish, paint and cleanliness','Build'],
+ ['dop','Declaration of conformity and marking applied: CE / UKNI in Northern Ireland, UKCA or CE in Great Britain; pressure equipment assessment (PED) where it applies','Documents & compliance'],
+ ['labels','Nameplates, labels and O&M data pack','Documents & compliance'],
+ ['dispatch','Dispatch pack complete: drawings, certificates, O&M, risk assessment and method statement','Dispatch']
+];
 const qaOf=u=>{const q=u.qa||{};return {checks:q.checks||{},defects:q.defects||[]}};
 const qaOpen=u=>qaOf(u).defects.filter(d=>d.status!=='closed');
-const qaPassed=u=>{const c=qaOf(u).checks;return QA_CHECKS.filter(([k])=>c[k]&&c[k].res==='pass').length};
+const qaPassed=u=>{const c=qaOf(u).checks;return QA_CHECKS.filter(([k])=>c[k]&&(c[k].res==='pass'||c[k].res==='na')).length};
+const qaStamp=u=>(u.qa&&u.qa.stamp&&!u.qa.stamp.voided)?u.qa.stamp:null;
 const QA_IDX=WORK.findIndex(w=>w[0]==='qa');
 function qaGate(u,key){      // message if this step may not be recorded yet, else null
   const idx=WORK.findIndex(w=>w[0]===key);if(idx<QA_IDX)return null;
   const o=qaOpen(u);if(o.length)return o.length+' open QA defect'+(o.length>1?'s':'')+': correct each one, then scan the plantroom again to re-check it';
   if(idx>=QA_IDX&&qaPassed(u)<QA_CHECKS.length)return 'Record every QA check first ('+qaPassed(u)+' of '+QA_CHECKS.length+' passed)';
+  if(idx>=QA_IDX&&!qaStamp(u))return 'The quality assurance approval stamp is needed first';
   return null}
-const qaView=u=>{const q=qaOf(u);return {checks:QA_CHECKS.map(([key,label])=>Object.assign({key,label},q.checks[key]||{})),defects:q.defects,passed:qaPassed(u),total:QA_CHECKS.length,open:qaOpen(u).length}};
+const qaView=u=>{const q=qaOf(u);return {stamp:qaStamp(u),checks:QA_CHECKS.map(([key,label,group])=>Object.assign({key,label,group},q.checks[key]||{})),defects:q.defects,passed:qaPassed(u),total:QA_CHECKS.length,open:qaOpen(u).length}};
 function looseDate(v){v=String(v||'').trim();if(!v)return null;let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return +new Date(m[0]);
   m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m){let y=+m[3];if(y<100)y+=2000;return Date.UTC(y,+m[2]-1,+m[1])}
   const MON={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};m=v.match(/^(\d{1,2})[ \-]([A-Za-z]{3})[a-z]*[ \-](\d{2,4})$/);
@@ -240,16 +262,23 @@ app.post('/api/qa/:id',scanGuard('P'),async(req,res)=>{
     const r=await pool.query("select data from docs where col='plantrooms' and id=$1",[id]);
     if(!r.rows.length)return res.status(404).json({ok:false,msg:'No plantroom '+id});
     const u=r.rows[0].data,now=new Date().toISOString(),q=qaOf(u),checks=Object.assign({},q.checks),defects=q.defects.map(d=>Object.assign({},d));
-    const note=String(b.note||'').trim().slice(0,300);let log='';
+    const note=String(b.note||'').trim().slice(0,300);let log='',stampNew=null;
     const newId=()=>'D'+(defects.reduce((m,d)=>Math.max(m,+String(d.id).slice(1)||0),0)+1);
     const raise=(text,check)=>{const d={id:newId(),check:check||null,text,raised:{at:now,by},status:'open'};defects.push(d);return d};
     if(act==='check'){
       const c=QA_CHECKS.find(x=>x[0]===b.key);if(!c)return res.status(400).json({ok:false,msg:'Unknown check'});
-      if(b.res==='fail'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});checks[c[0]]={res:'fail',at:now,by,note};
+      if(b.res==='na'){if(!note)return res.status(400).json({ok:false,msg:'Say why it does not apply'});checks[c[0]]={res:'na',at:now,by,note};log='QA check not applicable: '+c[1]+' ('+note+')'}
+      else if(b.res==='fail'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});checks[c[0]]={res:'fail',at:now,by,note};
         if(!defects.some(d=>d.check===c[0]&&d.status!=='closed'))raise(c[1]+': '+note,c[0]);log='QA check failed: '+c[1]+' ('+note+')'}
       else{const cur=checks[c[0]];if(cur&&cur.res==='fail')return res.status(409).json({ok:false,msg:'This check failed. Correct the defect and re-check it by scanning the plantroom.'});
         checks[c[0]]={res:'pass',at:now,by,note};log='QA check passed: '+c[1]}
-    }else if(act==='defect'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});const d=raise(note,null);log='QA defect raised '+d.id+': '+note}
+    }else if(act==='approve'){
+      if(by==='dashboard'||by.length<2)return res.status(400).json({ok:false,msg:'Enter the approver\u2019s name'});
+      if(qaOpen(u).length)return res.status(409).json({ok:false,msg:'Open defects must be cleared before approval'});
+      if(qaPassed(u)<QA_CHECKS.length)return res.status(409).json({ok:false,msg:'Record every check first ('+qaPassed(u)+' of '+QA_CHECKS.length+')'});
+      const seq=((u.qa&&u.qa.stampSeq)||0)+1;stampNew={no:'QA-'+id+'-'+String(seq).padStart(2,'0'),by,at:now,seq,checks:QA_CHECKS.length,rev:note||''};
+      log='QA APPROVED and stamped '+stampNew.no+' by '+by}
+    else if(act==='defect'){if(!note)return res.status(400).json({ok:false,msg:'Describe the defect'});const d=raise(note,null);log='QA defect raised '+d.id+': '+note}
     else{
       const d=defects.find(x=>x.id===b.defectId);if(!d)return res.status(404).json({ok:false,msg:'No such defect'});
       if(act==='photo'){const pid=await savePhoto(id,b.photo);if(!pid)return res.status(400).json({ok:false,msg:'Photo not accepted'});d.photo=pid;log='Photo added to QA defect '+d.id}
@@ -260,7 +289,10 @@ app.post('/api/qa/:id',scanGuard('P'),async(req,res)=>{
         if(d.status!=='fixed')return res.status(409).json({ok:false,msg:'Record the correction of '+d.id+' first'});
         d.status='closed';d.verified={at:now,by};if(d.check)checks[d.check]={res:'pass',at:now,by,note:'re-checked after '+d.id};log='QA defect '+d.id+' re-checked by scan and closed'}
       else return res.status(400).json({ok:false,msg:'Unknown action'})}
-    const next=Object.assign({},u,{qa:{checks,defects},updatedAt:now,updatedBy:by});
+    let stamp=u.qa&&u.qa.stamp||null,stampSeq=(u.qa&&u.qa.stampSeq)||0;
+    if(stampNew){stamp=stampNew;stampSeq=stampNew.seq}
+    else if(stamp&&!stamp.voided&&(act==='defect'||act==='reopen'||(act==='check'&&b.res==='fail'))){stamp=Object.assign({},stamp,{voided:{at:now,by,why:log}});log+=' - approval stamp '+stamp.no+' withdrawn'}
+    const next=Object.assign({},u,{qa:{checks,defects,stamp,stampSeq},updatedAt:now,updatedBy:by});
     // a defect raised after QA was ticked takes QA (and later steps) back off until it is cleared
     await pool.query("update docs set data=$2 where col='plantrooms' and id=$1",[id,next]);
     await pool.query("insert into docs(col,id,data) values('events',$1,$2)",['e'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),{unit:id,name:u.name||'',work:log,by,at:now,note:'quality assurance'}]);
