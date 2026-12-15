@@ -407,7 +407,7 @@ function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach(
 const OVC=new Map();
 async function limitsAlong(coords,load){
   const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
-  const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.osm.jp/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.osm.ch/api/interpreter','https://overpass.nchc.org.tw/api/interpreter','https://overpass.openstreetmap.ru/api/interpreter'];
   const ovq=async poly=>{
     let s0=90,w0=190,n0=-90,e0=190;w0=1e9;e0=-1e9;poly.forEach(p=>{s0=Math.min(s0,p[0]);n0=Math.max(n0,p[0]);w0=Math.min(w0,p[1]);e0=Math.max(e0,p[1])});
     const m=0.0004,bb=[s0-m,w0-m,n0+m,e0+m].map(x=>x.toFixed(5)).join(',');
