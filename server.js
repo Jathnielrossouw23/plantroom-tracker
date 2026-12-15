@@ -382,7 +382,7 @@ async function limitsAlong(coords,load){
     console.log('overpass failed',bb,err);throw new Error('overpass '+err)};
   const chunks=[];for(let i=0;i<pts.length-1;i+=50)chunks.push(pts.slice(i,Math.min(pts.length,i+51)));
   const els=[];let ci=0;await Promise.all([0,1,2].map(async()=>{while(ci<chunks.length){const c=chunks[ci++];els.push(...await ovq(c))}}));
-  const j={elements:els};const fails=[],spots=[];const dense=densify(coords,12);
+  const seenE=new Set();const j={elements:els.filter(e=>{const k=e.type+e.id;if(seenE.has(k))return false;seenE.add(k);return true})};const fails=[],spots=[];const dense=densify(coords,12);
   (j.elements||[]).forEach(e=>{
     const tg=e.tags||{};const pos=e.type==='node'?[[e.lat,e.lon]]:(e.geometry||[]).map(g=>[g.lat,g.lon]);if(!pos.length)return;
     const near=pos.filter(p=>distToPoly(p,dense)<=16);
