@@ -3008,7 +3008,7 @@ function planNote(u,pl,SD){
   if(now>pl.p0+DAY*3)return base+' · due to start';return base
 }
 function fitCalRows(){const body=$('calBody');if(!body||tab!=='cal')return;const rs=[...body.querySelectorAll('.calrow.gr')];if(!rs.length)return;
-  const top=body.getBoundingClientRect().top,avail=(window.innerHeight-top)-44-130,h=Math.max(46,Math.min(90,Math.floor(avail/rs.length)));
+  const top=body.getBoundingClientRect().top,avail=(window.innerHeight-top)-44-175,h=Math.max(36,Math.min(90,Math.floor(avail/rs.length)));
   rs.forEach(r=>{r.style.height=h+'px';r.querySelectorAll('.calbar').forEach(b=>{b.style.top=Math.round((h-20)/2)+'px'})})}
 window.addEventListener('resize',()=>{if(tab==='cal')renderCal()});
 function renderCal(){renderCal0();try{fitCalRows()}catch(e){}}
