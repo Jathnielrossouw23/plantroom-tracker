@@ -406,6 +406,9 @@ function distToPoly(p,poly){let best=1e9;for(let k=0;k<poly.length;k++){const d=
 function sampleRoute(coords,step){const o=[];let last=null,acc=0;coords.forEach((c,k)=>{const p=[c[1],c[0]];if(!last){o.push(p);last=p;return}acc+=hav(last,p);last=p;if(acc>=step||k===coords.length-1){o.push(p);acc=0}});return o}
 const OVC=new Map(),EMPTYOK=new Set();
 async function limitsAlong(coords,load){
+  const w=limitsAlong0(coords,load);w.catch(()=>{});
+  return Promise.race([w,new Promise((_,rej)=>setTimeout(()=>rej(new Error('limits deadline')),12000))])}
+async function limitsAlong0(coords,load){
   const pts=sampleRoute(coords,400);if(pts.length<2)return {ok:true,fails:[],spots:[]};
   const OVP=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter','https://z.overpass-api.de/api/interpreter','https://lz4.overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.osm.ch/api/interpreter','https://overpass.nchc.org.tw/api/interpreter','https://overpass.openstreetmap.ru/api/interpreter'];
   const ovq=async poly=>{
@@ -456,7 +459,7 @@ async function roadRoute(f,t,load,via){
   const add=async(rt,label)=>{let lim;try{lim=await limitsAlong(rt.geometry.coordinates,load)}catch(e){lim=null}
     cand.push({label,distance:rt.distance,duration:rt.duration,coords:thin(rt.geometry.coordinates,1600),fails:lim?lim.fails:null,spots:lim?lim.spots:[],checked:!!lim,full:rt.geometry.coordinates})};
   const base=await osrm(via&&via.length?[f,...via,t]:[f,t],!(via&&via.length));if(!base.length)return null;
-  for(const rt of base.slice(0,3)){await add(rt,'osrm');if(Date.now()-T0>35000)break}
+  for(const rt of base.slice(0,3)){await add(rt,'osrm');if(Date.now()-T0>35000||!cand[cand.length-1].checked)break}
   let good=cand.find(c=>c.checked&&!c.fails.length);
   // no clean route among the alternatives: detour round the restriction through a via point either side of it
   if(!good&&!(via&&via.length)&&cand[0].checked&&cand[0].fails.length&&load&&Date.now()-T0<30000){
