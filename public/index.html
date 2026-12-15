@@ -2475,13 +2475,15 @@ const SPOT={ferry:['\u26F4\uFE0F','#0369a1','Ferry'],bridge:['\u2248','#475569',
 const spotLims=sp=>sp.lims.map(l=>(kindTxt[l.kind]||'Limit')+' '+(l.kind==='weight'?l.limit+' t':l.limit.toFixed(1)+' m')).join(', ');
 function drawSpots(svg,u,rt){
   (rt.spots||[]).forEach(sp=>{const m=SPOT[sp.type]||SPOT.limit;const [x,y]=P(sp.lon,sp.lat);const g=svgEl('g',{style:'cursor:pointer'});
-    const big=sp.type==='ferry';const col=sp.bad?'#dc2626':m[1];
-    g.appendChild(svgEl('circle',{cx:x,cy:y,r:big?12:7,fill:'#fff',stroke:col,'stroke-width':big?2.5:2}));
+    const big=sp.type==='ferry';const hl=!big&&sp.lims.length>0;const col=sp.bad?'#dc2626':hl?'#d97706':m[1];
+    g.appendChild(svgEl('circle',{cx:x,cy:y,r:big?12:hl?10:7,fill:sp.bad?'#fee2e2':hl?'#fef3c7':'#fff',stroke:col,'stroke-width':big?2.5:hl?3:2}));
     const t=svgEl('text',{x:x,y:y+(big?5:4),'text-anchor':'middle','font-size':big?14:10,'font-weight':800,fill:col});t.textContent=m[0];g.appendChild(t);
     const info=m[2]+(sp.name?' \u00B7 '+sp.name:'')+(sp.lims.length?' \u00B7 '+spotLims(sp):'')+(sp.type==='ferry'?(sp.ferry&&sp.ferry.notes?' \u00B7 '+sp.ferry.dur+'. '+sp.ferry.notes.join('. ')+'. Book: '+sp.ferry.phone+(sp.ferry.email?' / '+sp.ferry.email:''):' \u00B7 vehicle ferry \u2013 check space, weight and booking with the operator'):'');
     const ti=svgEl('title',{});ti.textContent=u.id+': '+info;g.appendChild(ti);
     if(big||sp.lims.length){const lb=svgEl('text',{x:x+(big?16:11),y:y+4,fill:col,'font-size':11,'font-weight':700,stroke:'#fff','stroke-width':3,'paint-order':'stroke'});
-      lb.textContent=(big?(sp.ferry&&sp.ferry.sea?'\u26F4 '+sp.name:'Ferry'+(sp.name?': '+sp.name:'')):m[2])+(sp.lims.length&&!sp.bad?' ('+spotLims(sp)+' \u2013 clear)':'')+(sp.bad&&sp.ferry?' \u2013 LOAD TOO BIG':'');g.appendChild(lb)}
+      const ld=rt.load||{};const need=sp.lims.map(l=>l.kind==='height'?ld.h:l.kind==='width'?ld.w:0);
+      lb.textContent=(big?(sp.ferry&&sp.ferry.sea?'\u26F4 '+sp.name:'Ferry'+(sp.name?': '+sp.name:'')):m[2]+(sp.name?' '+sp.name:''))+(sp.lims.length?(sp.bad?' \u2013 '+spotLims(sp)+(ld.h?' \u2013 your load '+ld.h+' m high':'')+' \u2013 '+(big?'LOAD TOO BIG':'WILL NOT FIT'):' ('+spotLims(sp)+' \u2013 clear)'):'');
+      if(sp.bad||hl)lb.setAttribute('font-size',sp.bad?13:12);g.appendChild(lb)}
     g.addEventListener('pointerdown',e=>e.stopPropagation());svg.appendChild(g)});
 }
 function spotSummary(rt){const c={};(rt.spots||[]).forEach(s=>{c[s.type]=(c[s.type]||0)+1});
