@@ -1784,13 +1784,61 @@ function exportPlanPdf(){
   doc.setFontSize(9);doc.setTextColor(0);
   doc.text('Dashed green = build area · grey = racks/walkways · solid orange = started/built (location locked) · dashed white = planned (can move) · brown = doors',M+10*sc+12,by);
   doc.text('Received '+cnt.not_started+'   Started '+cnt.started+'   Built '+cnt.built+'   Sent '+cnt.shipped+'   On site '+cnt.on_site+'   In place '+cnt.complete,M+10*sc+12,by+6);
+  try{planRoutesPage(doc,PW,PH,M)}catch(e){console.log('route page',e)}
   const blob=doc.output('blob');
   claude.use('downloads').then(dl=>{
     if(!dl){doc.save('7-enterprise-way-plan.pdf');return}
     return dl.save({filename:'7-enterprise-way-plan.pdf',data:blob}).then(()=>toast('Plan PDF saved',true),e=>toast('PDF not saved: '+(e&&e.message||e),false));
   }).catch(()=>{try{doc.save('7-enterprise-way-plan.pdf')}catch(e){toast('Downloads are blocked here',false)}});
 }
-$('tPdf').addEventListener('click',()=>{try{exportPlanPdf()}catch(e){toast('PDF failed: '+e.message,false)}});
+function planRoutesPage(doc,PW,PH,M){
+  const COL=[[37,99,235],[220,38,38],[22,163,74],[147,51,234],[234,88,12],[8,145,178],[190,24,93],[101,163,13],[161,98,7],[79,70,229]];
+  const list=[...units.values()].filter(u=>['not_started','started','built','shipped'].includes(u.status)&&warehouse&&destOf(u)).map(u=>({u,rt:routes.get(u.id)})).filter(o=>o.rt&&o.rt.state==='ok'&&o.rt.coords&&o.rt.coords.length>1);
+  doc.addPage('a3','landscape');
+  doc.setTextColor(0);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(SITE_DEF().title+' \u2013 proposed delivery routes',M,16);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(new Date().toLocaleString('en-GB')+'  \u00B7  routes are the suggested HGV roads for each plantroom\u2019s size; ferry legs are dashed blue',M,22);
+  if(!list.length){doc.setFontSize(11);doc.text('No plantroom has a destination and route yet.',M,40);return}
+  let a=mx(warehouse.lon),b=a,c=my(warehouse.lat),d=c;
+  list.forEach(o=>o.rt.coords.forEach(q=>{const X=mx(q[0]),Y=my(q[1]);a=Math.min(a,X);b=Math.max(b,X);c=Math.min(c,Y);d=Math.max(d,Y)}));
+  const pad=Math.max(b-a,d-c,0.002)*0.08;a-=pad;b+=pad;c-=pad;d+=pad;
+  const mxW=PW-M-135,mTop=30,mH=PH-mTop-M,mW=mxW-M;
+  const sc=Math.min(mW/(b-a),mH/(d-c)),ox=M+(mW-(b-a)*sc)/2,oy=mTop+(mH-(d-c)*sc)/2;
+  const PX=lon=>ox+(mx(lon)-a)*sc,PY=lat=>oy+(my(lat)-c)*sc;
+  doc.setFillColor(207,227,242);doc.setDrawColor(150,150,150);doc.setLineWidth(0.3);doc.rect(M,mTop,mW,mH,'FD');
+  doc.saveGraphicsState();doc.rect(M,mTop,mW,mH,null);doc.clip();doc.discardPath();
+  doc.setFillColor(244,241,232);doc.setDrawColor(150,160,170);doc.setLineWidth(0.15);
+  landProj.forEach(f=>{const bx0=Math.min(...f.pts.map(p=>p[0])),bx1=Math.max(...f.pts.map(p=>p[0])),by0=Math.min(...f.pts.map(p=>p[1])),by1=Math.max(...f.pts.map(p=>p[1]));
+    if(bx1<a||bx0>b||by1<c||by0>d)return;
+    const pts=f.pts.map(p=>[ox+(p[0]-a)*sc,oy+(p[1]-c)*sc]);const rel=[];for(let i=1;i<pts.length;i++)rel.push([pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]]);
+    doc.lines(rel,pts[0][0],pts[0][1],[1,1],'FD',true)});
+  list.forEach((o,i)=>{const col=COL[i%COL.length],rt=o.rt;doc.setDrawColor(col[0],col[1],col[2]);doc.setLineWidth(0.9);
+    const seg=(i0,i1,dash)=>{doc.setLineDashPattern(dash?[2.5,1.8]:[],0);if(dash)doc.setDrawColor(2,132,199);else doc.setDrawColor(col[0],col[1],col[2]);
+      for(let k=i0+1;k<=i1&&k<rt.coords.length;k++)doc.line(PX(rt.coords[k-1][0]),PY(rt.coords[k-1][1]),PX(rt.coords[k][0]),PY(rt.coords[k][1]))};
+    if(rt.sea&&rt.sea[1]>rt.sea[0]){seg(0,rt.sea[0],false);seg(rt.sea[0],rt.sea[1],true);seg(rt.sea[1],rt.coords.length-1,false)}else seg(0,rt.coords.length-1,false);
+    doc.setLineDashPattern([],0);
+    const dd=destOf(o.u);doc.setFillColor(col[0],col[1],col[2]);doc.setDrawColor(255,255,255);doc.setLineWidth(0.4);doc.circle(PX(dd.lon),PY(dd.lat),1.8,'FD');
+    doc.setFontSize(8);doc.setFont('helvetica','bold');doc.setTextColor(col[0],col[1],col[2]);doc.text(o.u.id,PX(dd.lon)+2.6,PY(dd.lat)+1);
+    (rt.fails||[]).forEach(f=>{doc.setFillColor(220,38,38);doc.setDrawColor(255,255,255);doc.circle(PX(f.lon),PY(f.lat),1.5,'FD')});
+    (rt.spots||[]).filter(sp=>sp.type==='ferry'&&sp.ferry&&sp.ferry.sea).forEach(sp=>{doc.setFontSize(6.5);doc.setTextColor(2,100,160);doc.setFont('helvetica','normal');doc.text(sp.name||'Ferry',PX(sp.lon)+2,PY(sp.lat)-1.5)})});
+  doc.setFillColor(28,36,48);doc.setDrawColor(255,255,255);doc.setLineWidth(0.5);doc.rect(PX(warehouse.lon)-2,PY(warehouse.lat)-2,4,4,'FD');
+  doc.setFontSize(8);doc.setTextColor(28,36,48);doc.setFont('helvetica','bold');doc.text('Warehouse',PX(warehouse.lon)+3.5,PY(warehouse.lat)+1);
+  doc.restoreGraphicsState();
+  // table
+  const tx=PW-135;let ty=mTop+2;doc.setTextColor(0);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Route summary',tx,ty+4);ty+=10;
+  list.forEach((o,i)=>{const col=COL[i%COL.length],rt=o.rt,dd=destOf(o.u);if(ty>PH-M-14){return}
+    doc.setFillColor(col[0],col[1],col[2]);doc.rect(tx,ty-3,4,4,'F');doc.setTextColor(0);doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(o.u.id+'  '+(o.u.name||'').slice(0,26),tx+6,ty);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);ty+=4.5;
+    const lines=[];lines.push('To '+(dd.name||dd.label||'site')+' \u00B7 '+Math.round(rt.km*0.621371)+' mi ('+Math.round(rt.km)+' km) \u00B7 about '+fmtDur(rt.min)+(o.u.len?' \u00B7 load '+o.u.len+' \u00D7 '+o.u.wid+(o.u.hgt?' \u00D7 '+o.u.hgt:'')+' m':''));
+    if(rt.ferry&&rt.ferry.chosen){const ch=rt.ferry.options&&rt.ferry.options.find(x=>x.id===rt.ferry.chosen)||{};lines.push('Ferry: '+(ch.op||'')+' '+(ch.name||rt.ferry.chosen)+(ch.blocked?' (BLOCKED)':''))}
+    (rt.fails&&rt.fails.length)?lines.push('RESTRICTIONS: '+rt.fails.slice(0,3).map(f=>restrText(f)+(f.name?' ('+f.name+')':'')).join('; ')):lines.push(rt.checked&&!rt.partial?'Height, width and weight limits checked: clear':'Limits along the road not fully checked');
+    lines.forEach(t=>{doc.splitTextToSize(t,128).slice(0,3).forEach(l=>{if(/^RESTRICTIONS/.test(l))doc.setTextColor(185,28,28);else doc.setTextColor(60);doc.text(l,tx+6,ty);ty+=3.8});doc.setTextColor(60)});ty+=3});
+  doc.setFontSize(7.5);doc.setTextColor(90);doc.text('Dashed blue = ferry crossing (indicative track). Red dots = a limit the load does not clear. Map: OpenStreetMap routing data.',M,PH-6);
+}
+async function waitRoutes(){
+  [...units.values()].filter(u=>['not_started','started','built','shipped'].includes(u.status)&&warehouse&&destOf(u)).forEach(u=>ensureRoute(u));
+  for(let i=0;i<60;i++){if(![...routes.values()].some(r=>r.state==='loading'))break;await new Promise(r=>setTimeout(r,500))}
+}
+$('tPdf').addEventListener('click',async()=>{try{toast('Preparing plan and routes\u2026',true);await waitRoutes();exportPlanPdf()}catch(e){toast('PDF failed: '+e.message,false)}});
 $('tLog').addEventListener('click',()=>$('logModal').classList.remove('hide'));
 $('logClose').addEventListener('click',()=>$('logModal').classList.add('hide'));
 $('logModal').addEventListener('click',e=>{if(e.target.id==='logModal')$('logModal').classList.add('hide')});
