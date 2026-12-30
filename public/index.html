@@ -1170,11 +1170,11 @@ function makePersonProc(vest,hat){
 }
 
 /* ---- real 3D assets (worker with skeleton + 3 animations, tractor unit), served owner-only from /asset/ ---- */
-const ASSET={worker:null,tractor:null,pending:[],wk:[]};
+const ASSET={worker:null,tractor:null,forklift:null,pending:[],wk:[]};
 function loadAssets(){
   const L=new THREE.GLTFLoader();
   const get=n=>fetch('/asset/'+n+'.glb?k='+encodeURIComponent(window.APP_KEY||''),{credentials:'same-origin'}).then(r=>{if(!r.ok)throw new Error(n+' '+r.status);return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>L.parse(b,'',ok,no)));
-  ['worker','tractor'].forEach(n=>get(n).then(gl=>{
+  ['worker','tractor','forklift'].forEach(n=>get(n).then(gl=>{
     gl.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh;if(o.material&&o.material.map)o.material.map.anisotropy=4}});
     ASSET[n]=gl;ASSET.pending.splice(0).forEach(f=>f());
   }).catch(e=>console.warn('asset',e.message)));
@@ -3572,16 +3572,16 @@ function actPath(arr,a,b){
   return out;
 }
 function mkForklift(){
-  const g=new THREE.Group(),yel=SM(0xf2b705,0.45,0.25),yelD=SM(0xc99700,0.5,0.25),dark=SM(0x2b323b,0.7,0.3),blk=SM(0x111418,0.95,0),steel=SM(0x6b7280,0.45,0.7),chromeM=SM(0xcfd6de,0.2,0.9),seatM=SM(0x1b1f24,0.9,0),rubber=SM(0x0d0f12,0.95,0),redE=new THREE.MeshBasicMaterial({color:0xdc2626}),lamp=new THREE.MeshBasicMaterial({color:0xfff2b8}),hz=SM(0x111111,0.6,0);
-  const Bx=(m,x,y,z,sx,sy,sz,p)=>part(p||g,G_BOX,m,x,y,z,sx,sy,sz,1),Cy=(m,x,y,z,r,h,p)=>part(p||g,G_CYL14,m,x,y,z,r,h,r,1);
+  const g=new THREE.Group(),fb=new THREE.Group();g.add(fb);const yel=SM(0xf2b705,0.45,0.25),yelD=SM(0xc99700,0.5,0.25),dark=SM(0x2b323b,0.7,0.3),blk=SM(0x111418,0.95,0),steel=SM(0x6b7280,0.45,0.7),chromeM=SM(0xcfd6de,0.2,0.9),seatM=SM(0x1b1f24,0.9,0),rubber=SM(0x0d0f12,0.95,0),redE=new THREE.MeshBasicMaterial({color:0xdc2626}),lamp=new THREE.MeshBasicMaterial({color:0xfff2b8}),hz=SM(0x111111,0.6,0);
+  const Bx=(m,x,y,z,sx,sy,sz,p)=>part(p||fb,G_BOX,m,x,y,z,sx,sy,sz,1),Cy=(m,x,y,z,r,h,p)=>part(p||fb,G_CYL14,m,x,y,z,r,h,r,1);
   // chassis + rounded counterweight + engine cover + floor + mudguards
   Bx(yel,0.0,0.5,0,1.55,0.42,1.04);Bx(dark,0.1,0.28,0,1.1,0.12,0.96);
-  const cw=part(g,G_CYL14,yel,-0.88,0.78,0,0.52,0.75,0.52,1);cw.scale.set(0.5,0.78,0.52);Bx(yel,-0.65,0.78,0,0.5,0.78,1.04);Bx(hz,-1.05,0.55,0,0.04,0.1,0.9);for(let i=0;i<7;i++)Bx(SM(0xf2b705,0.5,0),-1.115,0.55,-0.4+i*0.133,0.02,0.1,0.07);
+  const cw=part(fb,G_CYL14,yel,-0.88,0.78,0,0.52,0.75,0.52,1);cw.scale.set(0.5,0.78,0.52);Bx(yel,-0.65,0.78,0,0.5,0.78,1.04);Bx(hz,-1.05,0.55,0,0.04,0.1,0.9);for(let i=0;i<7;i++)Bx(SM(0xf2b705,0.5,0),-1.115,0.55,-0.4+i*0.133,0.02,0.1,0.07);
   Bx(yelD,-0.35,0.85,0,0.55,0.08,0.96);Bx(yel,-0.5,0.98,0,0.6,0.18,0.9);Bx(dark,-0.2,0.77,0,0.12,0.05,0.7);
   Bx(lamp,-1.07,0.9,0.4,0.03,0.1,0.14);Bx(lamp,-1.07,0.9,-0.4,0.03,0.1,0.14);Bx(redE,-1.08,0.7,0.46,0.03,0.08,0.1);Bx(redE,-1.08,0.7,-0.46,0.03,0.08,0.1);Bx(SM(0xf3f4f6,0.6,0),-1.09,0.62,0,0.02,0.1,0.28);
   [0.54,-0.54].forEach(z=>{Bx(yelD,0.42,0.62,z,0.8,0.08,0.06);Bx(steel,0.0,0.4,z,0.7,0.04,0.12);Bx(dark,0.32,0.46,z,0.2,0.12,0.05)});            // mudguards + step
   // wheels: tyre, steel rim, hub, nuts (front drive wide, rear steer)
-  const wh=(x,z,r,w)=>{const t=new THREE.Mesh(G_TYRE,rubber);t.position.set(x,r,z);t.scale.set(r,w,r);t.rotation.x=Math.PI/2;t.castShadow=true;g.add(t);
+  const wh=(x,z,r,w)=>{const t=new THREE.Mesh(G_TYRE,rubber);t.position.set(x,r,z);t.scale.set(r,w,r);t.rotation.x=Math.PI/2;t.castShadow=true;fb.add(t);
     [1,-1].forEach(sg=>{const rim=Cy(steel,x,r,z+Math.sign(z)*sg*w*0.5,r*0.55,0.04);rim.rotation.x=Math.PI/2;if(sg>0){for(let k=0;k<6;k++){const a=k*Math.PI/3;const n=Cy(chromeM,x+Math.cos(a)*r*0.32,r+Math.sin(a)*r*0.32,z+Math.sign(z)*w*0.52,0.02,0.03);n.rotation.x=Math.PI/2}}});
     const hub=Cy(dark,x,r,z+Math.sign(z)*w*0.52,r*0.2,0.05);hub.rotation.x=Math.PI/2};
   wh(0.5,0.52,0.3,0.28);wh(0.5,-0.52,0.3,0.28);wh(-0.75,0.5,0.24,0.2);wh(-0.75,-0.5,0.24,0.2);
@@ -3595,7 +3595,7 @@ function mkForklift(){
   for(let i=0;i<9;i++)Bx(steel,-0.1,2.1,-0.44+i*0.11,0.95,0.03,0.035);
   Bx(dark,0.38,1.7,0,0.02,0.4,0.5);Bx(steel,0.34,2.1,0.3,0.05,0.05,0.12);Bx(lamp,0.38,2.1,0.3,0.03,0.08,0.1);Bx(lamp,0.38,2.1,-0.3,0.03,0.08,0.1);Bx(dark,0.2,1.6,0.52,0.03,0.18,0.14);
   // LPG cylinder behind the seat
-  part(g,G_CYL14,SM(0xb91c1c,0.5,0.3),-0.95,1.1,0.0,0.16,0.5,0.16,1).rotation.z=0;Bx(steel,-0.95,1.38,0,0.1,0.05,0.1);
+  part(fb,G_CYL14,SM(0xb91c1c,0.5,0.3),-0.95,1.1,0.0,0.16,0.5,0.16,1).rotation.z=0;Bx(steel,-0.95,1.38,0,0.1,0.05,0.1);
   // mast (two-stage C-channel rails), chains, hydraulic rams
   [0.3,-0.3].forEach(z=>{Bx(steel,0.86,1.1,z,0.1,2.2,0.1);Bx(dark,0.86,1.1,z*0.97,0.06,2.15,0.04);Bx(steel,0.9,0.9,z*0.6,0.07,1.9,0.07)});
   [0.3,-0.3].forEach(z=>{Bx(steel,0.86,2.2,z,0.1,0.06,0.14)});Bx(steel,0.86,2.2,0,0.1,0.06,0.6);Bx(steel,0.86,0.3,0,0.1,0.07,0.75);
@@ -3607,9 +3607,11 @@ function mkForklift(){
   part(car,G_BOX,steel,-0.02,0.4,0,0.06,0.8,0.8,1);Bx(dark,-0.04,0.9,0,0.04,0.55,0.82,car);Bx(steel,-0.04,1.2,0,0.04,0.04,0.82,car);for(let i=0;i<5;i++)Bx(steel,-0.04,0.95+i*0.1,0,0.035,0.035,0.8,car);Bx(steel,-0.02,0.62,0,0.07,0.06,0.85,car);Bx(steel,-0.02,0.13,0,0.07,0.06,0.85,car);
   const load=new THREE.Group();load.position.set(0.55,0.06,0);car.add(load);Bx(SM(0xa16207,0.9,0),0,0.07,0,0.95,0.12,0.95,load);Bx(SM(0xcbd5e1,0.8,0),0,0.55,0,0.8,0.8,0.8,load);Bx(SM(0x94a3b8,0.6,0.3),0,0.55,0,0.82,0.02,0.82,load);[0.3,-0.3].forEach(z=>Bx(SM(0xf59e0b,0.7,0),0,0.55,z,0.82,0.8,0.02,load));load.visible=false;
   // driver
-  const dr=makePersonProc(0xe8710a,0xffffff);dr.position.set(-0.36,0.52,0);dr.scale.set(0.88,0.88,0.88);dr.userData.legs[0].rotation.z=1.35;dr.userData.legs[1].rotation.z=1.35;dr.userData.arms[0].rotation.z=0.9;dr.userData.arms[1].rotation.z=0.9;g.add(dr);
+  const dr=makePersonProc(0xe8710a,0xffffff);dr.position.set(-0.3,0.02,0);dr.scale.set(0.88,0.88,0.88);dr.userData.legs[0].rotation.z=1.35;dr.userData.legs[1].rotation.z=1.35;dr.userData.arms[0].rotation.z=0.9;dr.userData.arms[1].rotation.z=0.9;g.add(dr);
   const bc=new THREE.Mesh(G_SPH,new THREE.MeshBasicMaterial({color:0xffa000}));bc.position.set(-0.17,2.3,0);bc.scale.set(0.09,0.09,0.09);g.add(bc);
   const spot=new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.5),new THREE.MeshBasicMaterial({color:0x2563eb,transparent:true,opacity:0.85,depthWrite:false}));spot.rotation.x=-Math.PI/2;spot.position.set(3.4,0.04,0);g.add(spot);
+  const useGlb=()=>{const gl=ASSET.forklift;if(!gl)return;const inst=gl.scene.clone(true);const h=new THREE.Group();h.rotation.y=Math.PI;h.scale.setScalar(1.5);h.position.set(0.25,0.686*1.5,0);h.add(inst);g.add(h);fb.visible=false;car.children.forEach(c=>{if(c!==load)c.visible=false})};
+  if(ASSET.forklift)useGlb();else ASSET.pending.push(useGlb);
   g.userData={car,load,bc,spot};return g;
 }
 const angW=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};
