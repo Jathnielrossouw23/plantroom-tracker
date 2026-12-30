@@ -1170,11 +1170,11 @@ function makePersonProc(vest,hat){
 }
 
 /* ---- real 3D assets (worker with skeleton + 3 animations, tractor unit), served owner-only from /asset/ ---- */
-const ASSET={worker:null,tractor:null,forklift:null,pending:[],wk:[]};
+const ASSET={worker:null,tractor:null,forklift:null,sitter:null,pending:[],wk:[]};
 function loadAssets(){
   const L=new THREE.GLTFLoader();
   const get=n=>fetch('/asset/'+n+'.glb?k='+encodeURIComponent(window.APP_KEY||''),{credentials:'same-origin'}).then(r=>{if(!r.ok)throw new Error(n+' '+r.status);return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>L.parse(b,'',ok,no)));
-  ['worker','tractor','forklift'].forEach(n=>get(n).then(gl=>{
+  ['worker','tractor','forklift','sitter'].forEach(n=>get(n).then(gl=>{
     gl.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh;if(o.material&&o.material.map)o.material.map.anisotropy=4}});
     ASSET[n]=gl;ASSET.pending.splice(0).forEach(f=>f());
   }).catch(e=>console.warn('asset',e.message)));
@@ -1200,6 +1200,8 @@ function makePerson(vest,hat){
   if(ASSET.worker)attach();else ASSET.pending.push(attach);
   return g;
 }
+function seatedWorker(parent,x,y,z,sc,flip){
+  const gl=ASSET.sitter;if(!gl)return null;const inst=gl.scene.clone(true),h=new THREE.Group();h.rotation.y=Math.PI/2;h.scale.setScalar(sc||0.72);h.add(inst);h.position.set(x,y,z);parent.add(h);return h}
 function tickAssets(dt){
   const A=ASSET.wk;for(let i=A.length-1;i>=0;i--){const w=A[i];
     if(!w.g.parent){w.miss=(w.miss||0)+1;if(w.miss>300){A.splice(i,1);continue}}else w.miss=0;
@@ -1537,6 +1539,7 @@ function makeTruck(){
   [1,-1].forEach(sg=>[-6.5,-4,-1.5,1,3.4].forEach(x=>P(B,yelB,x,1.4,sg*1.32,0.1,0.14,0.08)));
   const useGlb=()=>{const gl=ASSET.tractor;if(!gl)return;const inst=gl.scene.clone(true);const h=new THREE.Group();h.rotation.y=Math.PI/2;h.position.x=5.73;h.add(inst);g.add(h);fb.visible=false};
   if(ASSET.tractor)useGlb();else ASSET.pending.push(useGlb);
+  const useCab=()=>{seatedWorker(g,7.05,1.93,-0.66,0.72);seatedWorker(g,7.05,1.93,0.66,0.72)};if(ASSET.sitter)useCab();else ASSET.pending.push(useCab);
   g.userData.truck=true;
   return g;
 }
@@ -3612,6 +3615,7 @@ function mkForklift(){
   const spot=new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.5),new THREE.MeshBasicMaterial({color:0x2563eb,transparent:true,opacity:0.85,depthWrite:false}));spot.rotation.x=-Math.PI/2;spot.position.set(3.4,0.04,0);g.add(spot);
   const useGlb=()=>{const gl=ASSET.forklift;if(!gl)return;const inst=gl.scene.clone(true);const h=new THREE.Group();h.rotation.y=Math.PI;h.scale.setScalar(1.5);h.position.set(0.25,0.686*1.5,0);h.add(inst);g.add(h);fb.visible=false;car.children.forEach(c=>{if(c!==load)c.visible=false})};
   if(ASSET.forklift)useGlb();else ASSET.pending.push(useGlb);
+  const useDrv=()=>{if(seatedWorker(g,0.1,1.05,0,0.72))dr.visible=false};if(ASSET.sitter)useDrv();else ASSET.pending.push(useDrv);
   g.userData={car,load,bc,spot};return g;
 }
 const angW=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a};

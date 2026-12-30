@@ -49,7 +49,7 @@ app.get('/model/:name.b64.txt',guard,async(req,res)=>{
   if(!r.rows.length)return res.status(404).send('model not uploaded');
   res.type('text/plain').send(r.rows[0].data.b64);
 });
-app.get('/asset/:name.glb',guard,(req,res)=>{const n=String(req.params.name||'');if(!['worker','tractor','forklift'].includes(n))return nope(req,res);res.set({'Cache-Control':'private, max-age=3600','X-Robots-Tag':'noindex, nofollow'});res.type('model/gltf-binary').sendFile(path.join(__dirname,'assets',n+'.glb'))});
+app.get('/asset/:name.glb',guard,(req,res)=>{const n=String(req.params.name||'');if(!['worker','tractor','forklift','sitter'].includes(n))return nope(req,res);res.set({'Cache-Control':'private, max-age=3600','X-Robots-Tag':'noindex, nofollow'});res.type('model/gltf-binary').sendFile(path.join(__dirname,'assets',n+'.glb'))});
 app.get('/warehouse.b64.txt',(req,res)=>res.redirect('/model/mallusk.b64.txt'+(req.query.k?'?k='+encodeURIComponent(req.query.k):'')));
 app.put('/admin/model/:name',express.text({limit:'30mb',type:'*/*'}),async(req,res)=>{
   if(!ADMIN||req.get('x-admin')!==ADMIN)return res.status(401).send('admin key required');
